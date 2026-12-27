@@ -362,7 +362,7 @@ export async function loadLeaderboardRemote(): Promise<PublicProfile[]> {
     const msg = err instanceof Error ? err.message : String(err);
     const code = (err as { code?: string })?.code || '';
     if (code === 'permission-denied' || msg.includes('Missing or insufficient permissions')) {
-      console.warn('Firestore publicProfiles read blocked. Publish firestore.rules in Firebase Console for word-switch-4us.');
+      console.warn(`Firestore publicProfiles read blocked. Publish firestore.rules in Firebase Console for ${firebaseConfig.projectId}.`);
       return [];
     }
     // Fallback without orderBy if composite index isn't built yet
@@ -374,7 +374,7 @@ export async function loadLeaderboardRemote(): Promise<PublicProfile[]> {
       const innerMsg = innerErr instanceof Error ? innerErr.message : String(innerErr);
       const innerCode = (innerErr as { code?: string })?.code || '';
       if (innerCode === 'permission-denied' || innerMsg.includes('Missing or insufficient permissions')) {
-        console.warn('Firestore publicProfiles read blocked. Publish firestore.rules in Firebase Console for word-switch-4us.');
+        console.warn(`Firestore publicProfiles read blocked. Publish firestore.rules in Firebase Console for ${firebaseConfig.projectId}.`);
         return [];
       }
       handleFirestoreError(innerErr, OperationType.LIST, path);
@@ -472,7 +472,7 @@ export async function loadDailyLeaderboardRemote(dateKey: string): Promise<Daily
     const msg = err instanceof Error ? err.message : String(err);
     const code = (err as { code?: string })?.code || '';
     if (code === 'permission-denied' || msg.includes('Missing or insufficient permissions')) {
-      console.warn('Firestore dailyLeaderboard read blocked. Publish firestore.rules in Firebase Console for word-switch-4us.');
+      console.warn(`Firestore dailyLeaderboard read blocked. Publish firestore.rules in Firebase Console for ${firebaseConfig.projectId}.`);
       return [];
     }
     handleFirestoreError(err, OperationType.LIST, path);
@@ -489,7 +489,7 @@ export async function loadTournamentsRemote(): Promise<TournamentRecord[]> {
     const msg = err instanceof Error ? err.message : String(err);
     const code = (err as { code?: string })?.code || '';
     if (code === 'permission-denied' || msg.includes('Missing or insufficient permissions')) {
-      console.warn('Firestore tournaments read blocked. Publish firestore.rules in Firebase Console for word-switch-4us.');
+      console.warn(`Firestore tournaments read blocked. Publish firestore.rules in Firebase Console for ${firebaseConfig.projectId}.`);
       return [];
     }
     handleFirestoreError(err, OperationType.LIST, path);

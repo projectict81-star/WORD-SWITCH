@@ -1,12 +1,12 @@
 {
-  "projectId": "word-switch-4us",
-  "appId": "1:323433261929:web:25155c3f233006394eabf8",
-  "apiKey": "AIzaSyAsDS4K9Es0zV41zvJcQcY_CHNXEtAP3Hg",
-  "authDomain": "word-switch-4us.firebaseapp.com",
-  "firestoreDatabaseId": "(default)",
-  "storageBucket": "word-switch-4us.firebasestorage.app",
-  "messagingSenderId": "323433261929",
-  "measurementId": "G-5NXXZ2WDWR",
-  "oAuthClientId": "",
+  "projectId": "gen-lang-client-0276158941",
+  "appId": "1:64850716711:web:51d256a129fc181c80c602",
+  "apiKey": "AIzaSyD9elTBkpEHUlTDEPT8j9zN0nzGETwdrvo",
+  "authDomain": "gen-lang-client-0276158941.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-4fd1ea3f-d919-4151-a842-e5372a39e923",
+  "storageBucket": "gen-lang-client-0276158941.firebasestorage.app",
+  "messagingSenderId": "64850716711",
+  "measurementId": "",
+  "oAuthClientId": "64850716711-k1opoavf8o7qs057rv6fessajorc45e0.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

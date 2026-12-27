@@ -1,0 +1,117 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install web dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --legacy-peer-deps || npm install --no-audit --no-fund --legacy-peer-deps
+          else
+            npm install --no-audit --no-fund --legacy-peer-deps
+          fi
+
+      - name: Build web app
+        run: npm run build:pages
+
+      - name: Install Capacitor 7 and create Android project
+        run: |
+          npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 --legacy-peer-deps
+          cat <<'EOF' > capacitor.config.json
+          {
+            "appId": "com.wordswitch.game",
+            "appName": "Word Switch",
+            "webDir": "dist",
+            "server": {
+              "androidScheme": "https"
+            }
+          }
+          EOF
+          rm -rf android
+          npx cap add android
+          npx cap sync android
+
+      - name: Apply custom Word Switch launcher icons
+        run: |
+          if [ -f public/icons/pwa-512x512.png ]; then
+            for dir in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
+              IFS=':' read -r density size fg_size <<< "$dir"
+              target="android/app/src/main/res/mipmap-${density}"
+              mkdir -p "$target"
+              if command -v convert >/dev/null 2>&1; then
+                convert public/icons/pwa-512x512.png -resize "${size}x${size}!" "$target/ic_launcher.png"
+                convert public/icons/pwa-512x512.png -resize "${size}x${size}!" "$target/ic_launcher_round.png"
+                if [ -f public/icons/pwa-maskable-512x512.png ]; then
+                  convert public/icons/pwa-maskable-512x512.png -resize "${fg_size}x${fg_size}!" "$target/ic_launcher_foreground.png"
+                fi
+              else
+                cp public/icons/pwa-512x512.png "$target/ic_launcher.png"
+                cp public/icons/pwa-512x512.png "$target/ic_launcher_round.png"
+              fi
+            done
+          fi
+          BG_XML="android/app/src/main/res/values/ic_launcher_background.xml"
+          if [ -f "$BG_XML" ]; then
+            cat <<'EOF' > "$BG_XML"
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_launcher_background">#050A06</color>
+          </resources>
+          EOF
+          fi
+
+      - name: Ensure Android network permissions
+        run: |
+          python3 - <<'PY'
+          path = "android/app/src/main/AndroidManifest.xml"
+          with open(path, "r", encoding="utf-8") as f:
+              content = f.read()
+          perms = [
+              '<uses-permission android:name="android.permission.INTERNET" />',
+              '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />',
+          ]
+          missing = [p for p in perms if p not in content]
+          if missing:
+              content = content.replace("<application", "\n    ".join(missing) + "\n\n    <application", 1)
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(content)
+          PY
+
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: word-switch-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

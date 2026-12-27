@@ -6,6 +6,7 @@ import {
   getDocs,
   limit,
   onSnapshot,
+  orderBy,
   query,
   runTransaction,
   setDoc,
@@ -536,7 +537,8 @@ export async function joinFirestoreMatchmaking(opts: {
 }): Promise<() => void> {
   const myRef = doc(db, 'matchmakingQueue', opts.player.id);
   const now = Date.now();
-  let matched = false;
+  let finished = false;
+  let pairing = false;
 
   await setDoc(myRef, {
     uid: opts.player.id,
@@ -551,50 +553,94 @@ export async function joinFirestoreMatchmaking(opts: {
     updatedAt: now,
   });
 
-  // Listen for someone else pairing with us
-  const unsub = onSnapshot(
+  let unsubSelf = () => {};
+  let unsubQueue = () => {};
+
+  const stopAll = (deleteEntry: boolean) => {
+    unsubSelf();
+    unsubQueue();
+    if (deleteEntry) {
+      deleteDoc(myRef).catch(() => {});
+    }
+  };
+
+  // Listen for another player pairing with us
+  unsubSelf = onSnapshot(
     myRef,
     async (snap) => {
-      if (matched || !snap.exists()) return;
+      if (finished || !snap.exists()) return;
       const data = snap.data();
       if (data.status === 'matched' && typeof data.matchedRoomCode === 'string' && data.matchedRoomCode) {
-        matched = true;
-        const roomSnap = await getDoc(doc(db, 'rooms', data.matchedRoomCode));
-        await deleteDoc(myRef).catch(() => {});
-        if (roomSnap.exists()) {
-          opts.onMatched(roomSnap.data() as FirestoreRoomDoc);
+        finished = true;
+        const code = data.matchedRoomCode;
+        try {
+          const roomSnap = await getDoc(doc(db, 'rooms', code));
+          stopAll(true);
+          if (roomSnap.exists()) {
+            opts.onMatched(roomSnap.data() as FirestoreRoomDoc);
+          } else {
+            opts.onError('Matched room expired. Please search again.');
+          }
+        } catch (err) {
+          stopAll(true);
+          opts.onError(err instanceof Error ? err.message : 'Could not join matched room.');
         }
       }
     },
     (err) => {
+      if (finished) return;
+      finished = true;
+      stopAll(true);
       opts.onError(err instanceof Error ? err.message : 'Matchmaking failed.');
     }
   );
 
-  // Actively look for a waiting opponent
-  try {
-    const q = query(
-      collection(db, 'matchmakingQueue'),
-      where('status', '==', 'searching'),
-      limit(20)
-    );
-    const snap = await getDocs(q);
-    opts.onQueueCount(snap.size);
+  // Live queue listener with closest-rating sorting and atomic tie-broken pairing
+  const q = query(
+    collection(db, 'matchmakingQueue'),
+    where('status', '==', 'searching'),
+    limit(20)
+  );
 
-    const candidate = snap.docs
-      .map((d) => d.data())
-      .find(
-        (entry) =>
-          entry.uid !== opts.player.id &&
-          entry.language === opts.language &&
-          entry.wordLength === opts.wordLength &&
-          !opts.blockedIds.includes(entry.uid) &&
-          !(Array.isArray(entry.blockedIds) && entry.blockedIds.includes(opts.player.id)) &&
-          Date.now() - (entry.updatedAt || 0) < 5 * 60 * 1000
-      );
+  unsubQueue = onSnapshot(
+    q,
+    async (snap) => {
+      if (finished) return;
+      const freshCutoff = Date.now() - 5 * 60 * 1000;
+      const activeDocs = snap.docs
+        .map((d) => d.data())
+        .filter(
+          (entry) =>
+            entry.language === opts.language &&
+            entry.wordLength === opts.wordLength &&
+            (entry.updatedAt || 0) >= freshCutoff
+        );
+      opts.onQueueCount(Math.max(1, activeDocs.length));
 
-    if (candidate && !matched) {
-      matched = true;
+      if (pairing) return;
+
+      const candidates = activeDocs
+        .filter(
+          (entry) =>
+            entry.uid !== opts.player.id &&
+            !opts.blockedIds.includes(entry.uid) &&
+            !(Array.isArray(entry.blockedIds) && entry.blockedIds.includes(opts.player.id))
+        )
+        .sort(
+          (a, b) =>
+            Math.abs((a.rating || 1200) - opts.player.rating) -
+            Math.abs((b.rating || 1200) - opts.player.rating)
+        );
+
+      const candidate = candidates[0];
+      if (!candidate) return;
+
+      // Deterministic tie-breaker: only the lexicographically higher UID initiates pairing
+      // so two simultaneous searchers never create duplicate rooms.
+      if (opts.player.id < String(candidate.uid)) return;
+
+      pairing = true;
+      const candidateRef = doc(db, 'matchmakingQueue', String(candidate.uid));
       const code = generateRoomCode();
       const room = makeRoomPayload({
         code,
@@ -611,25 +657,160 @@ export async function joinFirestoreMatchmaking(opts: {
         isPrivate: false,
         mode: 'quick',
       });
-      await setDoc(doc(db, 'rooms', code), room);
-      await updateDoc(doc(db, 'matchmakingQueue', candidate.uid), {
-        status: 'matched',
-        matchedRoomCode: code,
-        updatedAt: Date.now(),
-      });
-      await deleteDoc(myRef).catch(() => {});
-      opts.onMatched(room);
+
+      try {
+        const claimed = await runTransaction(db, async (tx) => {
+          const candSnap = await tx.get(candidateRef);
+          const selfSnap = await tx.get(myRef);
+          if (!candSnap.exists() || candSnap.data().status !== 'searching') return false;
+          if (!selfSnap.exists() || selfSnap.data().status !== 'searching') return false;
+
+          tx.set(doc(db, 'rooms', code), room);
+          tx.update(candidateRef, {
+            status: 'matched',
+            matchedRoomCode: code,
+            updatedAt: Date.now(),
+          });
+          tx.delete(myRef);
+          return true;
+        });
+
+        if (claimed && !finished) {
+          finished = true;
+          stopAll(false);
+          opts.onMatched(room);
+        }
+      } catch (err) {
+        if (!finished) {
+          console.warn('Matchmaking pairing retry:', err);
+        }
+      } finally {
+        pairing = false;
+      }
+    },
+    (err) => {
+      if (finished) return;
+      finished = true;
+      stopAll(true);
+      opts.onError(err instanceof Error ? err.message : 'Matchmaking unavailable.');
     }
-  } catch (err) {
-    opts.onError(err instanceof Error ? err.message : 'Matchmaking unavailable.');
-  }
+  );
 
   return () => {
-    unsub();
-    deleteDoc(myRef).catch(() => {});
+    finished = true;
+    stopAll(true);
   };
 }
 
 export async function cancelFirestoreMatchmaking(playerId: string): Promise<void> {
   await deleteDoc(doc(db, 'matchmakingQueue', playerId)).catch(() => {});
+}
+
+export const ALLOWED_REACTION_EMOJIS = [
+  '😂',
+  '😭',
+  '😎',
+  '🔥',
+  '❤️',
+  '😮',
+  '👏',
+  '💀',
+  '🤔',
+  '😡',
+  '🎉',
+  '💪',
+] as const;
+
+const REACTION_TTL_MS = 10_000;
+
+export interface RoomReactionDoc {
+  id: string;
+  roomCode: string;
+  senderId: string;
+  senderName: string;
+  emoji: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
+export async function sendRoomReaction(opts: {
+  reactionId?: string;
+  roomCode: string;
+  senderId: string;
+  senderName: string;
+  emoji: string;
+}): Promise<RoomReactionDoc> {
+  const code = sanitizeRoomCode(opts.roomCode);
+  if (code.length < 4) throw new Error('Invalid room code.');
+  if (!(ALLOWED_REACTION_EMOJIS as readonly string[]).includes(opts.emoji)) {
+    throw new Error('Unsupported reaction emoji.');
+  }
+  const now = Date.now();
+  const id = opts.reactionId || `rx_${now}_${Math.random().toString(36).slice(2, 8)}`;
+  const payload: RoomReactionDoc = {
+    id,
+    roomCode: code,
+    senderId: opts.senderId,
+    senderName: opts.senderName.trim().slice(0, 32) || 'Player',
+    emoji: opts.emoji,
+    createdAt: now,
+    expiresAt: now + REACTION_TTL_MS,
+  };
+  await setDoc(doc(db, 'rooms', code, 'reactions', id), payload);
+
+  // Best-effort cleanup of this sender's expired reaction docs
+  cleanupRoomReactions(code, opts.senderId).catch(() => {});
+  return payload;
+}
+
+export function subscribeRoomReactions(
+  roomCode: string,
+  onReaction: (reaction: RoomReactionDoc) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const code = sanitizeRoomCode(roomCode);
+  const startCutoff = Date.now() - 8000;
+  const q = query(
+    collection(db, 'rooms', code, 'reactions'),
+    orderBy('createdAt', 'desc'),
+    limit(15)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const now = Date.now();
+      snap.docChanges().forEach((change) => {
+        if (change.type !== 'added') return;
+        const data = change.doc.data() as RoomReactionDoc;
+        if (!data || !data.emoji) return;
+        if (data.roomCode && data.roomCode !== code) return;
+        if (data.createdAt < startCutoff) return;
+        if (data.expiresAt && data.expiresAt < now) return;
+        onReaction({ ...data, id: data.id || change.doc.id });
+      });
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+}
+
+export async function cleanupRoomReactions(roomCode: string, senderId: string): Promise<void> {
+  const code = sanitizeRoomCode(roomCode);
+  if (code.length < 4 || !senderId) return;
+  const now = Date.now();
+  const q = query(
+    collection(db, 'rooms', code, 'reactions'),
+    where('senderId', '==', senderId),
+    limit(20)
+  );
+  const snap = await getDocs(q);
+  await Promise.all(
+    snap.docs
+      .filter((d) => {
+        const exp = Number(d.data().expiresAt || 0);
+        return exp > 0 && exp < now;
+      })
+      .map((d) => deleteDoc(d.ref).catch(() => {}))
+  );
 }

@@ -616,6 +616,8 @@ export function MatchmakingView({
   buttonStyle,
   searching,
   queueSize,
+  isSignedIn,
+  onSignInPrompt,
   onStartSearch,
   onCancel,
 }: {
@@ -623,6 +625,8 @@ export function MatchmakingView({
   buttonStyle: ButtonStyle;
   searching: boolean;
   queueSize: number;
+  isSignedIn: boolean;
+  onSignInPrompt: () => void;
   onStartSearch: (language: LanguageCode, wordLength: number) => void;
   onCancel: () => void;
 }) {
@@ -682,13 +686,26 @@ export function MatchmakingView({
                 ))}
               </select>
             </div>
-            <button
-              type="button"
-              onClick={() => onStartSearch(language, wordLength)}
-              className={`w-full h-12 ${btnRadius} ws-accent-bg font-semibold text-sm cursor-pointer`}
-            >
-              Search for Opponent
-            </button>
+            {isSignedIn ? (
+              <button
+                type="button"
+                onClick={() => onStartSearch(language, wordLength)}
+                className={`w-full h-12 ${btnRadius} ws-accent-bg font-semibold text-sm cursor-pointer`}
+              >
+                Search for Opponent
+              </button>
+            ) : (
+              <div className="space-y-2.5">
+                <p className="text-xs ws-muted">Sign in with Google to enter live Quick Match.</p>
+                <button
+                  type="button"
+                  onClick={onSignInPrompt}
+                  className={`w-full h-12 ${btnRadius} ws-accent-bg font-semibold text-sm cursor-pointer`}
+                >
+                  Sign in with Google
+                </button>
+              </div>
+            )}
           </>
         )}
       </div>

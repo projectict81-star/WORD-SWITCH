@@ -23,6 +23,7 @@ import type {
 import { findValidNeighbors, getLanguageMeta, getWordEntry, toGraphemes } from '../shared/wordEngine.ts';
 import { getUiStrings } from '../lib/i18n.ts';
 import { Avatar, getButtonRadiusClass, Modal, WordTiles } from './ui/Primitives.tsx';
+import { EmojiReactionSystem } from './EmojiReactions.tsx';
 
 interface GameplayViewProps {
   session: ActiveGameSession;
@@ -539,6 +540,17 @@ export function GameplayView({
           </div>
         )}
       </Modal>
+
+      <EmojiReactionSystem
+        roomCode={session.roomCode}
+        isOnlineMatch={isOnline}
+        localPlayerId={localPlayerId}
+        localPlayerName={session.players.find((p) => p.id === localPlayerId)?.name || 'Player'}
+        matchStatus={session.status}
+        resultType={session.resultType}
+        winnerId={session.winnerId}
+        canSendOnline={isOnline && Boolean(session.roomCode) && connectionStatus === 'connected'}
+      />
     </div>
   );
 }

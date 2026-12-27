@@ -8,7 +8,8 @@ type SoundEvent =
   | 'challenge'
   | 'victory'
   | 'draw'
-  | 'achievement';
+  | 'achievement'
+  | 'reaction';
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -93,6 +94,10 @@ class SoundEngine {
         this.tone(783.99, 100, 'sine', 80, 0.16);
         this.tone(987.77, 120, 'sine', 160, 0.17);
         this.tone(1318.5, 280, 'sine', 240, 0.2);
+        break;
+      case 'reaction':
+        this.tone(620, 65, 'sine', 0, 0.08);
+        this.tone(860, 90, 'sine', 45, 0.07);
         break;
     }
   }

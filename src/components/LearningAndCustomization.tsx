@@ -4,12 +4,13 @@ import {
   Bookmark,
   BookOpen,
   Check,
-  Download,
   LogOut,
+  Moon,
   Plus,
   RotateCcw,
   Search,
   Shield,
+  Sun,
   Trash2,
 } from 'lucide-react';
 import type {
@@ -28,7 +29,6 @@ import { LANGUAGE_LIST, searchDictionary } from '../shared/wordEngine.ts';
 import { ACHIEVEMENTS, xpForLevel } from '../lib/achievements.ts';
 import { AVATAR_OPTIONS, THEMES } from '../lib/themes.ts';
 import { Avatar, getButtonRadiusClass } from './ui/Primitives.tsx';
-import { PWAInstallButton } from './PWAInstallButton.tsx';
 
 export function DictionaryView({
   defaultLang,
@@ -397,6 +397,8 @@ export function ThemesView({
   activeTheme,
   prefs,
   avatarId,
+  isLightMode,
+  onToggleLightDark,
   onApplyTheme,
   onUpdatePrefs,
   onChangeAvatar,
@@ -404,6 +406,8 @@ export function ThemesView({
   activeTheme: ThemeId;
   prefs: UserPreferences;
   avatarId: string;
+  isLightMode: boolean;
+  onToggleLightDark: () => void;
   onApplyTheme: (id: ThemeId) => void;
   onUpdatePrefs: (patch: Partial<UserPreferences>) => void;
   onChangeAvatar: (id: string) => void;
@@ -415,13 +419,23 @@ export function ThemesView({
           <h2 className="text-2xl font-display font-bold">Themes & Customization</h2>
           <p className="text-sm ws-muted">All 10 themes preserve high-contrast legibility on mobile and desktop.</p>
         </div>
-        <button
-          type="button"
-          onClick={() => onApplyTheme('classic-neon')}
-          className="px-4 h-10 rounded-xl ws-surface border text-xs font-medium flex items-center gap-1.5 cursor-pointer"
-        >
-          <RotateCcw className="w-3.5 h-3.5" /> Restore Default
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onToggleLightDark}
+            className="px-4 h-10 rounded-xl ws-surface-2 border text-xs font-semibold flex items-center gap-1.5 cursor-pointer hover:border-[var(--ws-accent)]"
+          >
+            {isLightMode ? <Moon className="w-3.5 h-3.5 ws-accent-text" /> : <Sun className="w-3.5 h-3.5 ws-accent-text" />}
+            <span>{isLightMode ? 'Dark Mode' : 'Light Mode'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onApplyTheme('classic-neon')}
+            className="px-4 h-10 rounded-xl ws-surface border text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" /> Restore Default
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -525,6 +539,8 @@ export function ProfileSettingsView({
   matches,
   isSignedIn,
   userEmail,
+  isLightMode,
+  onToggleLightDark,
   onSignIn,
   onSignOut,
   onUpdateProfile,
@@ -537,6 +553,8 @@ export function ProfileSettingsView({
   matches: MatchSummary[];
   isSignedIn: boolean;
   userEmail: string | null;
+  isLightMode: boolean;
+  onToggleLightDark: () => void;
   onSignIn: () => void;
   onSignOut: () => void;
   onUpdateProfile: (patch: Partial<PublicProfile>) => void;
@@ -562,41 +580,6 @@ export function ProfileSettingsView({
           <h3 className="font-display font-semibold text-base pt-2">Accounts & Offline Play</h3>
           <p className="ws-muted">Offline two-player mode and practice mode run directly on your device without requiring an internet connection. Sign in with Google to link your guest progress, sync leaderboards, save vocabulary, and join tournaments across devices.</p>
         </div>
-
-        <div className="ws-surface border rounded-2xl p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5">
-              <img
-                src={`${import.meta.env.BASE_URL}icons/pwa-192x192.png`}
-                alt="WORD SWITCH app icon"
-                className="w-12 h-12 rounded-xl border border-[var(--ws-border-subtle)]"
-              />
-              <div className="space-y-0.5">
-                <h3 className="font-display font-semibold text-base">Install &amp; Download APK Files</h3>
-                <p className="text-xs ws-muted">Includes PWABuilder-ready manifest, service worker, 192/512 PNG &amp; maskable icons, and APK instructions.</p>
-              </div>
-            </div>
-            <PWAInstallButton />
-          </div>
-          <div className="flex flex-wrap gap-2.5">
-            <a
-              href={`${import.meta.env.BASE_URL}downloads/word-switch-project.zip`}
-              download="word-switch-project.zip"
-              className="px-5 h-10 rounded-xl ws-accent-bg text-xs font-semibold flex items-center gap-2 whitespace-nowrap cursor-pointer hover:opacity-90"
-            >
-              <Download className="w-4 h-4" />
-              <span>Full Project ZIP (Source + Dist)</span>
-            </a>
-            <a
-              href={`${import.meta.env.BASE_URL}downloads/word-switch-pwa-dist.zip`}
-              download="word-switch-pwa-dist.zip"
-              className="px-5 h-10 rounded-xl ws-surface-2 border border-[var(--ws-border-subtle)] text-xs font-semibold flex items-center gap-2 whitespace-nowrap cursor-pointer hover:border-[var(--ws-accent)]"
-            >
-              <Download className="w-4 h-4 ws-accent-text" />
-              <span>PWA Build ZIP (Icons + Manifest)</span>
-            </a>
-          </div>
-        </div>
       </div>
     );
   }
@@ -606,10 +589,41 @@ export function ProfileSettingsView({
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-6">
         <div className="space-y-1">
           <h2 className="text-2xl font-display font-bold">Settings & Privacy</h2>
-          <p className="text-sm ws-muted">Interface language, audio, motion, notifications, and account controls.</p>
+          <p className="text-sm ws-muted">Appearance, interface language, audio, motion, notifications, and account controls.</p>
         </div>
 
         <div className="ws-surface border rounded-2xl p-6 space-y-5 text-sm">
+          <div className="flex items-center justify-between gap-4 pb-4 border-b border-[var(--ws-border-subtle)]">
+            <div className="space-y-0.5">
+              <div className="font-medium">Appearance</div>
+              <div className="text-xs ws-muted">Switch between Light and Dark mode.</div>
+            </div>
+            <div className="flex items-center gap-1.5 p-1 rounded-xl ws-surface-2 border">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isLightMode) onToggleLightDark();
+                }}
+                className={`px-3 h-8 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  isLightMode ? 'ws-accent-bg' : 'ws-muted hover:text-[var(--ws-text)]'
+                }`}
+              >
+                <Sun className="w-3.5 h-3.5" /> Light
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (isLightMode) onToggleLightDark();
+                }}
+                className={`px-3 h-8 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  !isLightMode ? 'ws-accent-bg' : 'ws-muted hover:text-[var(--ws-text)]'
+                }`}
+              >
+                <Moon className="w-3.5 h-3.5" /> Dark
+              </button>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <label className="space-y-1.5">
               <span className="ws-muted text-xs">Interface language</span>

@@ -8,9 +8,11 @@ import {
   Flame,
   HelpCircle,
   Home,
+  Moon,
   Palette,
   Play,
   Settings,
+  Sun,
   Swords,
   Trophy,
   User as UserIcon,
@@ -214,6 +216,9 @@ function AppContent() {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   const botTimerRef = useRef<number | null>(null);
+  const lastDarkThemeRef = useRef<ThemeId>(
+    getTheme(profile.themeId).isLight ? 'classic-neon' : profile.themeId
+  );
   const roomUnsubRef = useRef<(() => void) | null>(null);
   const matchmakingUnsubRef = useRef<(() => void) | null>(null);
   const recordedMatchIdRef = useRef<string | null>(null);
@@ -269,6 +274,9 @@ function AppContent() {
   useEffect(() => {
     applyThemeToDom(profile.themeId);
     const theme = getTheme(profile.themeId);
+    if (!theme.isLight) {
+      lastDarkThemeRef.current = profile.themeId;
+    }
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme.vars.bg);
   }, [profile.themeId]);
 
@@ -1233,6 +1241,14 @@ function AppContent() {
     notify('Profile updated.', 'success');
   };
 
+  const isLightMode = getTheme(profile.themeId).isLight;
+  const handleToggleLightDark = () => {
+    const nextTheme: ThemeId = isLightMode ? lastDarkThemeRef.current : 'arctic-white';
+    setProfile((prev) => ({ ...prev, themeId: nextTheme }));
+    if (fbUser) updatePublicProfileRemote(fbUser.uid, { themeId: nextTheme }).catch(() => {});
+    soundFx.play('click');
+  };
+
   const handleUpdatePrefs = (patch: Partial<UserPreferences>) => {
     setPrefs((prev) => ({ ...prev, ...patch }));
     if (fbUser) updateUserPrefsRemote(fbUser.uid, patch).catch(() => {});
@@ -1366,6 +1382,15 @@ function AppContent() {
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleLightDark}
+              aria-label={isLightMode ? 'Switch to dark mode' : 'Switch to light mode'}
+              title={isLightMode ? 'Switch to dark mode' : 'Switch to light mode'}
+              className={`w-9 h-9 ${btnRadius} ws-surface-2 border flex items-center justify-center cursor-pointer hover:border-[var(--ws-accent)] transition-colors`}
+            >
+              {isLightMode ? <Moon className="w-4 h-4 ws-accent-text" /> : <Sun className="w-4 h-4 ws-accent-text" />}
+            </button>
             <PWAInstallButton compact />
             <button
               type="button"
@@ -1643,6 +1668,8 @@ function AppContent() {
             buttonStyle={prefs.buttonStyle}
             searching={searchingMatch}
             queueSize={queueSize}
+            isSignedIn={Boolean(fbUser)}
+            onSignInPrompt={handleSignInGoogle}
             onStartSearch={async (language, wordLength) => {
               if (!fbUser) {
                 notify('Sign in with Google to play Quick Match.', 'info');
@@ -1883,6 +1910,8 @@ function AppContent() {
             activeTheme={profile.themeId}
             prefs={prefs}
             avatarId={profile.avatarId}
+            isLightMode={isLightMode}
+            onToggleLightDark={handleToggleLightDark}
             onApplyTheme={(id: ThemeId) => handleUpdateProfile({ themeId: id })}
             onUpdatePrefs={handleUpdatePrefs}
             onChangeAvatar={(id) => handleUpdateProfile({ avatarId: id })}
@@ -1897,6 +1926,8 @@ function AppContent() {
             matches={matches}
             isSignedIn={Boolean(fbUser)}
             userEmail={fbUser?.email || null}
+            isLightMode={isLightMode}
+            onToggleLightDark={handleToggleLightDark}
             onSignIn={handleSignInGoogle}
             onSignOut={handleSignOut}
             onUpdateProfile={handleUpdateProfile}

@@ -848,7 +848,6 @@ function AppContent() {
       resultType: null,
       endReason: null,
       mistakes: [],
-      hintsUsed: 0,
     });
     setGameFeedback({ tone: 'info', message: `Practice started with ${start}.` });
     setScreen('play');
@@ -877,7 +876,6 @@ function AppContent() {
       resultType: null,
       endReason: null,
       targetChain: daily.targetChain,
-      hintsUsed: 0,
     });
     setGameFeedback({ tone: 'info', message: `Daily word: ${daily.startWord}. Build ${daily.targetChain} valid switches!` });
     setScreen('play');
@@ -952,7 +950,7 @@ function AppContent() {
 
     // Check Daily Challenge completion
     if (session.mode === 'daily' && session.targetChain && nextMoves.length >= session.targetChain) {
-      const score = Math.max(100, nextMoves.length * 100 - (session.hintsUsed || 0) * 20);
+      const score = Math.max(100, nextMoves.length * 100);
       const isNewDay = lastDailyDate !== daily.dateKey;
       const nextStreak = isNewDay ? dailyStreak + 1 : dailyStreak;
       setDailyStreak(nextStreak);
@@ -1595,7 +1593,7 @@ function AppContent() {
                 { id: 'online-lobby' as ScreenId, title: 'Online Multiplayer', desc: 'Create or join rooms with shareable codes and real-time turns.', icon: Wifi },
                 { id: 'matchmaking' as ScreenId, title: 'Quick Match', desc: 'Automatic skill-based opponent pairing with live queue.', icon: Swords },
                 { id: 'offline-setup' as ScreenId, title: 'Offline 2-Player', desc: 'Pass-and-play on the same device without internet.', icon: Users },
-                { id: 'practice-setup' as ScreenId, title: 'Practice vs Bot', desc: 'Five difficulty levels, hints, and mistake review.', icon: Play },
+                { id: 'practice-setup' as ScreenId, title: 'Practice vs Bot', desc: 'Five difficulty levels and mistake review.', icon: Play },
                 { id: 'daily' as ScreenId, title: 'Daily Challenge', desc: 'New shared word every UTC day with streak tracking.', icon: Flame },
                 { id: 'tournaments' as ScreenId, title: 'Tournaments', desc: 'Host or join knockout and round-robin competitions.', icon: Trophy },
               ].map((m) => (
@@ -1763,9 +1761,6 @@ function AppContent() {
             onSubmitProof={handleSubmitProof}
             onGiveUpChallenge={handleGiveUpChallenge}
             onResign={handleResign}
-            onUseHint={() => {
-              setSession((prev) => (prev ? { ...prev, hintsUsed: (prev.hintsUsed || 0) + 1 } : null));
-            }}
             onExit={() => {
               detachFirestoreRoom();
               setSession(null);
@@ -1774,7 +1769,6 @@ function AppContent() {
               setScreen('dashboard');
             }}
             onRematch={handleRematch}
-            customDefs={customDefs}
           />
         )}
 

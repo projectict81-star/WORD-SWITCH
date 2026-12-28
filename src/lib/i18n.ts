@@ -15,7 +15,6 @@ export interface UiStrings {
   proveWord: string;
   giveUpDraw: string;
   resign: string;
-  hint: string;
   playAgain: string;
   wordHistory: string;
   currentWord: string;
@@ -53,7 +52,6 @@ const EN: UiStrings = {
   proveWord: 'Submit Proof',
   giveUpDraw: 'No Word — Draw',
   resign: 'Resign',
-  hint: 'Hint',
   playAgain: 'Play Again',
   wordHistory: 'Word History',
   currentWord: 'Current Word',
@@ -92,7 +90,6 @@ const TRANSLATIONS: Record<LanguageCode, Partial<UiStrings>> = {
     proveWord: 'Laga Ekigambo',
     giveUpDraw: 'Teri — Kwenkanankana',
     resign: 'Vaayo',
-    hint: 'Obuyambi',
     playAgain: 'Ddamu Ozannye',
     wordHistory: 'Ebigambo Ebyakozeseddwa',
     currentWord: 'Ekigambo Kati',
@@ -120,7 +117,6 @@ const TRANSLATIONS: Record<LanguageCode, Partial<UiStrings>> = {
     proveWord: 'Thibitisha Neno',
     giveUpDraw: 'Hakuna — Sare',
     resign: 'Jiondoe',
-    hint: 'Dokezo',
     playAgain: 'Cheza Tena',
     wordHistory: 'Historia ya Maneno',
     currentWord: 'Neno la Sasa',
@@ -148,7 +144,6 @@ const TRANSLATIONS: Record<LanguageCode, Partial<UiStrings>> = {
     proveWord: 'Prouver le mot',
     giveUpDraw: 'Aucun — Nul',
     resign: 'Abandonner',
-    hint: 'Indice',
     playAgain: 'Rejouer',
     wordHistory: 'Historique',
     currentWord: 'Mot actuel',
@@ -176,7 +171,6 @@ const TRANSLATIONS: Record<LanguageCode, Partial<UiStrings>> = {
     proveWord: 'Probar palabra',
     giveUpDraw: 'Sin palabra — Empate',
     resign: 'Abandonar',
-    hint: 'Pista',
     playAgain: 'Jugar de nuevo',
     wordHistory: 'Historial',
     currentWord: 'Palabra actual',
@@ -204,7 +198,6 @@ const TRANSLATIONS: Record<LanguageCode, Partial<UiStrings>> = {
     proveWord: 'Wort beweisen',
     giveUpDraw: 'Kein Wort — Remis',
     resign: 'Aufgeben',
-    hint: 'Hinweis',
     playAgain: 'Nochmal spielen',
     wordHistory: 'Wortverlauf',
     currentWord: 'Aktuelles Wort',
@@ -232,7 +225,6 @@ const TRANSLATIONS: Record<LanguageCode, Partial<UiStrings>> = {
     proveWord: 'Provar palavra',
     giveUpDraw: 'Sem palavra — Empate',
     resign: 'Desistir',
-    hint: 'Dica',
     playAgain: 'Jogar novamente',
     wordHistory: 'Histórico',
     currentWord: 'Palavra atual',
@@ -260,7 +252,6 @@ const TRANSLATIONS: Record<LanguageCode, Partial<UiStrings>> = {
     proveWord: 'أثبت الكلمة',
     giveUpDraw: 'لا توجد — تعادل',
     resign: 'انسحاب',
-    hint: 'تلميح',
     playAgain: 'العب مجدداً',
     wordHistory: 'سجل الكلمات',
     currentWord: 'الكلمة الحالية',
@@ -288,7 +279,6 @@ const TRANSLATIONS: Record<LanguageCode, Partial<UiStrings>> = {
     proveWord: 'Dimostra parola',
     giveUpDraw: 'Nessuna — Pareggio',
     resign: 'Abbandona',
-    hint: 'Suggerimento',
     playAgain: 'Gioca ancora',
     wordHistory: 'Cronologia',
     currentWord: 'Parola attuale',
@@ -316,7 +306,6 @@ const TRANSLATIONS: Record<LanguageCode, Partial<UiStrings>> = {
     proveWord: 'Bewijs woord',
     giveUpDraw: 'Geen woord — Gelijk',
     resign: 'Opgeven',
-    hint: 'Hint',
     playAgain: 'Opnieuw spelen',
     wordHistory: 'Woordgeschiedenis',
     currentWord: 'Huidig woord',

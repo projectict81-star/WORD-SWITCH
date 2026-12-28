@@ -302,7 +302,6 @@ export interface ActiveGameSession {
   roomCode?: string;
   targetChain?: number;
   mistakes?: { attempted: string; reason: string; afterWord: string }[];
-  hintsUsed?: number;
   dailyCompleted?: boolean;
   ratingDelta?: number;
 }

@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   Flag,
   HelpCircle,
-  Lightbulb,
   RotateCcw,
   Send,
   ShieldAlert,
@@ -17,9 +16,8 @@ import type {
   ActiveGameSession,
   BoardStyle,
   ButtonStyle,
-  WordEntry,
 } from '../shared/types.ts';
-import { findValidNeighbors, getLanguageMeta, toGraphemes } from '../shared/wordEngine.ts';
+import { getLanguageMeta, toGraphemes } from '../shared/wordEngine.ts';
 import { getUiStrings } from '../lib/i18n.ts';
 import { Avatar, getButtonRadiusClass, WordTiles } from './ui/Primitives.tsx';
 import { EmojiReactionSystem } from './EmojiReactions.tsx';
@@ -39,10 +37,8 @@ interface GameplayViewProps {
   onSubmitProof: (word: string) => void;
   onGiveUpChallenge: () => void;
   onResign: () => void;
-  onUseHint: (hintWord: string) => void;
   onExit: () => void;
   onRematch: () => void;
-  customDefs?: Record<string, Partial<WordEntry>>;
 }
 
 export function GameplayView({
@@ -60,15 +56,12 @@ export function GameplayView({
   onSubmitProof,
   onGiveUpChallenge,
   onResign,
-  onUseHint,
   onExit,
   onRematch,
-  customDefs = {},
 }: GameplayViewProps) {
   const strings = getUiStrings(uiLanguage);
   const langMeta = getLanguageMeta(session.language);
   const [input, setInput] = useState('');
-  const [hintText, setHintText] = useState<string | null>(null);
   const [remainingSec, setRemainingSec] = useState<number | null>(session.timerSeconds);
   const [shake, setShake] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -90,7 +83,6 @@ export function GameplayView({
     }
     if (feedback?.tone === 'success') {
       setInput('');
-      setHintText(null);
     }
   }, [feedback]);
 
@@ -124,26 +116,6 @@ export function GameplayView({
     } else {
       onSubmitWord(cleaned);
     }
-  };
-
-  const handleHint = () => {
-    const options = findValidNeighbors(session.currentWord, session.usedWords, session.language, Object.keys(customDefs));
-    if (options.length === 0) {
-      setHintText('No valid unused word remains in this dictionary. Try declaring I’M STUCK!');
-      return;
-    }
-    const choice = options[0];
-    const currentChars = toGraphemes(session.currentWord);
-    const nextChars = toGraphemes(choice);
-    let idx = 0;
-    for (let i = 0; i < currentChars.length; i++) {
-      if (currentChars[i] !== nextChars[i]) {
-        idx = i;
-        break;
-      }
-    }
-    setHintText(`Try changing letter #${idx + 1} (${currentChars[idx]} -> ${nextChars[idx]}). Example: ${choice}`);
-    onUseHint(choice);
   };
 
   const expectedLen = toGraphemes(session.currentWord).length;
@@ -358,37 +330,18 @@ export function GameplayView({
                   </div>
                 )}
 
-                {hintText && (
-                  <div className="text-xs ws-surface-2 border rounded-xl p-3 text-left flex items-start gap-2">
-                    <Lightbulb className="w-4 h-4 ws-accent-text shrink-0 mt-0.5" />
-                    <span className="break-words">{hintText}</span>
-                  </div>
-                )}
-
                 {/* Action Strip */}
                 <div className="flex flex-wrap items-center justify-center gap-2 pt-1 sm:pt-2">
                   {!isChallengeActive ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={onDeclareStuck}
-                        disabled={isOnline && !isLocalTurn}
-                        className={`px-4 h-10 ${btnRadius} ws-surface-2 border border-[var(--ws-warning)]/40 text-xs font-semibold text-[var(--ws-warning)] hover:border-[var(--ws-warning)] flex items-center gap-1.5 cursor-pointer disabled:opacity-40 whitespace-nowrap`}
-                      >
-                        <ShieldAlert className="w-3.5 h-3.5" />
-                        <span>{strings.imStuck}</span>
-                      </button>
-                      {(session.mode === 'practice' || session.mode === 'daily') && (
-                        <button
-                          type="button"
-                          onClick={handleHint}
-                          className={`px-4 h-10 ${btnRadius} ws-surface-2 border text-xs font-medium ws-muted hover:text-[var(--ws-text)] flex items-center gap-1.5 cursor-pointer whitespace-nowrap`}
-                        >
-                          <Lightbulb className="w-3.5 h-3.5" />
-                          <span>{strings.hint}</span>
-                        </button>
-                      )}
-                    </>
+                    <button
+                      type="button"
+                      onClick={onDeclareStuck}
+                      disabled={isOnline && !isLocalTurn}
+                      className={`px-4 h-10 ${btnRadius} ws-surface-2 border border-[var(--ws-warning)]/40 text-xs font-semibold text-[var(--ws-warning)] hover:border-[var(--ws-warning)] flex items-center gap-1.5 cursor-pointer disabled:opacity-40 whitespace-nowrap`}
+                    >
+                      <ShieldAlert className="w-3.5 h-3.5" />
+                      <span>{strings.imStuck}</span>
+                    </button>
                   ) : (
                     isChallengeResponder && (
                       <button

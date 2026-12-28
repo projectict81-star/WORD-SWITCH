@@ -208,7 +208,7 @@ export function PracticeSetupView({
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-6">
       <div className="space-y-1">
         <h2 className="text-2xl font-display font-bold">Practice vs Computer</h2>
-        <p className="text-sm ws-muted">Sharpen vocabulary, use hints, review mistakes, and practice stuck challenges.</p>
+        <p className="text-sm ws-muted">Sharpen vocabulary, review mistakes, and practice stuck challenges.</p>
       </div>
 
       <div className="ws-surface border rounded-2xl p-6 space-y-6">

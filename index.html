@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>WORD SWITCH — Change a Letter. Create a Word.</title>
     <meta name="description" content="Change a letter. Create a word. Challenge your friends in real-time multiplayer, offline two-player, daily challenges, tournaments, and multilingual word play." />
     <meta property="og:title" content="WORD SWITCH" />
@@ -19,6 +19,33 @@
     <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="./icons/pwa-192x192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('word_switch_local_state_v1');
+          var parsed = raw ? JSON.parse(raw) : null;
+          var themeId = (parsed && parsed.profile && parsed.profile.themeId) || 'classic-neon';
+          var bgs = {
+            'classic-neon': '#070A08',
+            'cyber-purple': '#09070F',
+            'ocean-blue': '#060C14',
+            'sunset-orange': '#0D0907',
+            'rose-pink': '#0C070A',
+            'arctic-white': '#F4F7FA',
+            'midnight-black': '#040405',
+            'emerald-forest': '#050E0B',
+            'golden-royal': '#090806',
+            'cyber-rainbow': '#07080D'
+          };
+          var bg = bgs[themeId] || '#070A08';
+          var isLight = themeId === 'arctic-white';
+          document.documentElement.style.backgroundColor = bg;
+          document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
+          if (isLight) document.documentElement.classList.remove('dark');
+          else document.documentElement.classList.add('dark');
+        } catch (e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet" />

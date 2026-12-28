@@ -346,18 +346,25 @@ function AppContent() {
     loadLeaderboardRemote().then(setLeaderboard).catch(() => {});
     loadDailyLeaderboardRemote(daily.dateKey).then(setDailyLeaderboard).catch(() => {});
     loadTournamentsRemote().then(setTournaments).catch(() => {});
-    fetch('/api/custom-words')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d?.words && Array.isArray(d.words)) {
-          const map: Record<string, Partial<WordEntry>> = {};
-          for (const w of d.words as WordEntry[]) {
-            map[w.word] = w;
+    const isStaticHost =
+      typeof window !== 'undefined' &&
+      (window.location.hostname.endsWith('.github.io') ||
+        window.location.protocol === 'file:' ||
+        window.location.protocol === 'capacitor:');
+    if (!isStaticHost) {
+      fetch('/api/custom-words')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.words && Array.isArray(d.words)) {
+            const map: Record<string, Partial<WordEntry>> = {};
+            for (const w of d.words as WordEntry[]) {
+              map[w.word] = w;
+            }
+            setCustomDefs(map);
           }
-          setCustomDefs(map);
-        }
-      })
-      .catch(() => {});
+        })
+        .catch(() => {});
+    }
   }, [authReady, daily.dateKey]);
 
   // Evaluate achievements when stats change
@@ -1236,9 +1243,19 @@ function AppContent() {
 
   // Profile / Account Handlers
   const handleUpdateProfile = (patch: Partial<PublicProfile>) => {
+    if (patch.themeId && !getTheme(patch.themeId).isLight) {
+      lastDarkThemeRef.current = patch.themeId;
+    }
     setProfile((prev) => ({ ...prev, ...patch }));
     if (fbUser) updatePublicProfileRemote(fbUser.uid, patch).catch(() => {});
-    notify('Profile updated.', 'success');
+    notify(
+      patch.themeId
+        ? `Theme set to ${getTheme(patch.themeId).name}.`
+        : patch.avatarId
+          ? 'Avatar updated.'
+          : 'Profile updated.',
+      'success'
+    );
   };
 
   const isLightMode = getTheme(profile.themeId).isLight;
@@ -1351,17 +1368,17 @@ function AppContent() {
   ];
 
   return (
-    <div className="min-h-screen ws-canvas flex flex-col pb-16 md:pb-0">
+    <div className="min-h-screen ws-canvas flex flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
       {/* Rainbow accent bar for Cyber Rainbow theme */}
       {profile.themeId === 'cyber-rainbow' && <div className="h-1 ws-rainbow-bar w-full" />}
 
       {/* Strict 3-Zone Top Bar */}
       <header className="sticky top-0 z-30 border-b border-[var(--ws-border-subtle)] bg-[var(--ws-bg)]/95 backdrop-blur-sm">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-6">
           <button
             type="button"
             onClick={() => navClick('dashboard')}
-            className="text-lg font-display font-extrabold tracking-tight ws-accent-text whitespace-nowrap shrink-0 cursor-pointer"
+            className="text-base sm:text-lg font-display font-extrabold tracking-tight ws-accent-text whitespace-nowrap shrink-0 cursor-pointer"
           >
             WORD SWITCH
           </button>
@@ -1381,23 +1398,25 @@ function AppContent() {
             ))}
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
             <button
               type="button"
               onClick={handleToggleLightDark}
               aria-label={isLightMode ? 'Switch to dark mode' : 'Switch to light mode'}
               title={isLightMode ? 'Switch to dark mode' : 'Switch to light mode'}
-              className={`w-9 h-9 ${btnRadius} ws-surface-2 border flex items-center justify-center cursor-pointer hover:border-[var(--ws-accent)] transition-colors`}
+              className={`w-9 h-9 ${btnRadius} ws-surface-2 border flex items-center justify-center cursor-pointer hover:border-[var(--ws-accent)] transition-colors shrink-0`}
             >
               {isLightMode ? <Moon className="w-4 h-4 ws-accent-text" /> : <Sun className="w-4 h-4 ws-accent-text" />}
             </button>
-            <PWAInstallButton compact />
+            <div className="hidden sm:block shrink-0">
+              <PWAInstallButton compact />
+            </div>
             <button
               type="button"
               onClick={() => navClick(fbUser ? 'profile' : 'modes')}
-              className={`px-4 h-9 ${btnRadius} ws-accent-bg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer`}
+              className={`px-3 sm:px-4 h-9 ${btnRadius} ws-accent-bg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer max-w-[96px] sm:max-w-none truncate`}
             >
-              {fbUser ? profile.username.split(' ')[0] : 'Play Now'}
+              {fbUser ? profile.username.split(' ')[0] : 'Play'}
             </button>
           </div>
         </div>
@@ -1464,6 +1483,8 @@ function AppContent() {
                   <img
                     src={GENERATED_ASSETS.heroBanner}
                     alt="Minimalist obsidian and emerald WORD SWITCH letter tiles"
+                    loading="eager"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     onError={() => setHeroImgFailed(true)}
                     className="absolute inset-0 w-full h-full object-cover"
@@ -1574,7 +1595,7 @@ function AppContent() {
                 { id: 'online-lobby' as ScreenId, title: 'Online Multiplayer', desc: 'Create or join rooms with shareable codes and real-time turns.', icon: Wifi },
                 { id: 'matchmaking' as ScreenId, title: 'Quick Match', desc: 'Automatic skill-based opponent pairing with live queue.', icon: Swords },
                 { id: 'offline-setup' as ScreenId, title: 'Offline 2-Player', desc: 'Pass-and-play on the same device without internet.', icon: Users },
-                { id: 'practice-setup' as ScreenId, title: 'Practice vs Bot', desc: 'Five difficulty levels, hints, definitions, and mistake review.', icon: Play },
+                { id: 'practice-setup' as ScreenId, title: 'Practice vs Bot', desc: 'Five difficulty levels, hints, and mistake review.', icon: Play },
                 { id: 'daily' as ScreenId, title: 'Daily Challenge', desc: 'New shared word every UTC day with streak tracking.', icon: Flame },
                 { id: 'tournaments' as ScreenId, title: 'Tournaments', desc: 'Host or join knockout and round-robin competitions.', icon: Trophy },
               ].map((m) => (
@@ -1745,7 +1766,6 @@ function AppContent() {
             onUseHint={() => {
               setSession((prev) => (prev ? { ...prev, hintsUsed: (prev.hintsUsed || 0) + 1 } : null));
             }}
-            onSaveWord={handleSaveWord}
             onExit={() => {
               detachFirestoreRoom();
               setSession(null);
@@ -1933,6 +1953,7 @@ function AppContent() {
             onUpdateProfile={handleUpdateProfile}
             onUpdatePrefs={handleUpdatePrefs}
             onDeleteAccount={handleDeleteAccount}
+            onNavigate={(target) => navClick(target)}
           />
         )}
       </main>
@@ -1956,7 +1977,7 @@ function AppContent() {
       </footer>
 
       {/* Compact Mobile Bottom Nav (< 10% viewport height) */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-14 ws-surface border-t grid grid-cols-5">
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 min-h-14 py-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] ws-surface border-t grid grid-cols-5">
         {[
           { id: 'dashboard' as ScreenId, label: 'Home', icon: Home },
           { id: 'modes' as ScreenId, label: 'Play', icon: Play },
@@ -2043,14 +2064,15 @@ function AppContent() {
 
       {/* Toast Stack */}
       {toasts.length > 0 && (
-        <div className="fixed bottom-16 md:bottom-5 right-4 z-50 flex flex-col gap-2">
+        <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-5 left-3 right-3 sm:left-auto z-50 flex flex-col items-end gap-2 pointer-events-none">
           {toasts.map((t) => (
-            <ToastItem
-              key={t.id}
-              message={t.message}
-              tone={t.tone}
-              onDismiss={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))}
-            />
+            <div key={t.id} className="pointer-events-auto max-w-sm w-full">
+              <ToastItem
+                message={t.message}
+                tone={t.tone}
+                onDismiss={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))}
+              />
+            </div>
           ))}
         </div>
       )}

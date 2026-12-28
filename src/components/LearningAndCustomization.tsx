@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
   Bookmark,
@@ -6,9 +6,11 @@ import {
   Check,
   LogOut,
   Moon,
+  Palette,
   Plus,
   RotateCcw,
   Search,
+  Settings,
   Shield,
   Sun,
   Trash2,
@@ -85,7 +87,7 @@ export function DictionaryView({
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto max-w-full pb-1">
           {[
             { id: 'lookup' as const, label: 'Dictionary' },
             { id: 'collection' as const, label: `Saved (${savedWords.length})` },
@@ -96,7 +98,7 @@ export function DictionaryView({
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`px-3.5 py-2 text-xs font-medium rounded-lg cursor-pointer whitespace-nowrap ${
+              className={`px-3.5 py-2 text-xs font-medium rounded-lg cursor-pointer whitespace-nowrap shrink-0 ${
                 tab === t.id ? 'ws-accent-bg' : 'ws-surface ws-muted hover:text-[var(--ws-text)]'
               }`}
             >
@@ -273,7 +275,7 @@ export function DictionaryView({
           className="ws-surface border rounded-2xl p-6 max-w-xl space-y-4"
         >
           <h3 className="text-base font-display font-semibold">Add Approved Vocabulary Entry</h3>
-          <div className="grid grid-cols-2 gap-3 text-sm">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
             <select
               value={language}
               onChange={(e) => setLanguage(e.target.value as LanguageCode)}
@@ -300,7 +302,7 @@ export function DictionaryView({
             placeholder="Definition"
             className="w-full h-10 px-3 rounded-lg ws-surface-2 border text-sm"
           />
-          <div className="grid grid-cols-2 gap-3 text-sm">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
             <input
               type="text"
               value={newPos}
@@ -446,19 +448,25 @@ export function ThemesView({
               key={t.id}
               type="button"
               onClick={() => onApplyTheme(t.id)}
-              className={`rounded-2xl border p-4 text-left space-y-3 transition-transform hover:-translate-y-0.5 cursor-pointer ${
-                selected ? 'border-[var(--ws-accent)]' : 'border-[var(--ws-border-subtle)]'
-              }`}
-              style={{ backgroundColor: t.vars.surface, color: t.vars.text }}
+              className="rounded-2xl p-4 text-left space-y-3 transition-transform active:scale-[0.99] hover:-translate-y-0.5 cursor-pointer"
+              style={{
+                backgroundColor: t.vars.surface,
+                color: t.vars.text,
+                border: `${selected ? '2px' : '1px'} solid ${selected ? t.vars.accentBright : t.vars.border}`,
+              }}
             >
               {t.isRainbow && <div className="h-1.5 rounded-full ws-rainbow-bar" />}
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="font-display font-semibold text-sm">{t.name}</span>
-                {selected && <Check className="w-4 h-4" style={{ color: t.vars.accentBright }} />}
+                {selected && <Check className="w-4 h-4 shrink-0" style={{ color: t.vars.accentBright }} />}
               </div>
-              <p className="text-xs" style={{ color: t.vars.muted }}>{t.description}</p>
+              <p className="text-xs leading-relaxed" style={{ color: t.vars.muted }}>{t.description}</p>
               <div className="flex items-center gap-2 pt-1">
-                <span className="w-6 h-6 rounded-md border border-white/10" style={{ backgroundColor: t.vars.bg }} />
+                <span
+                  className="w-6 h-6 rounded-md"
+                  style={{ backgroundColor: t.vars.bg, border: `1px solid ${t.vars.borderSubtle}` }}
+                />
+                <span className="w-6 h-6 rounded-md" style={{ backgroundColor: t.vars.surface2, border: `1px solid ${t.vars.borderSubtle}` }} />
                 <span className="w-6 h-6 rounded-md" style={{ backgroundColor: t.vars.accent }} />
                 <span className="w-6 h-6 rounded-md" style={{ backgroundColor: t.vars.accentBright }} />
               </div>
@@ -491,9 +499,9 @@ export function ThemesView({
         <div className="ws-surface border rounded-2xl p-6 space-y-4">
           <h3 className="text-base font-display font-semibold">Board & Button Style</h3>
           <div className="space-y-3 text-sm">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="ws-muted text-xs">Button style</span>
-              <div className="flex gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 {(['rounded', 'sharp', 'outline'] as ButtonStyle[]).map((st) => (
                   <button
                     key={st}
@@ -508,9 +516,9 @@ export function ThemesView({
                 ))}
               </div>
             </div>
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="ws-muted text-xs">Word board style</span>
-              <div className="flex gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 {(['tiles', 'classic', 'minimal'] as BoardStyle[]).map((st) => (
                   <button
                     key={st}
@@ -546,6 +554,7 @@ export function ProfileSettingsView({
   onUpdateProfile,
   onUpdatePrefs,
   onDeleteAccount,
+  onNavigate,
 }: {
   mode: 'profile' | 'settings' | 'help';
   profile: PublicProfile;
@@ -560,10 +569,16 @@ export function ProfileSettingsView({
   onUpdateProfile: (patch: Partial<PublicProfile>) => void;
   onUpdatePrefs: (patch: Partial<UserPreferences>) => void;
   onDeleteAccount: () => void;
+  onNavigate?: (screen: 'themes' | 'settings' | 'help' | 'leaderboards') => void;
 }) {
   const [nameDraft, setNameDraft] = useState(profile.username);
   const [countryDraft, setCountryDraft] = useState(profile.country);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    setNameDraft(profile.username);
+    setCountryDraft(profile.country);
+  }, [profile.username, profile.country]);
 
   if (mode === 'help') {
     return (
@@ -787,21 +802,41 @@ export function ProfileSettingsView({
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-      <div className="ws-surface border rounded-2xl p-6 flex flex-wrap items-center justify-between gap-6">
-        <div className="flex items-center gap-4">
+      <div className="ws-surface border rounded-2xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 sm:gap-6">
+        <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
           <Avatar avatarId={profile.avatarId} name={profile.username} size={64} />
-          <div>
-            <h2 className="text-xl font-display font-bold">{profile.username}</h2>
-            <p className="text-xs ws-muted font-mono-num">
+          <div className="min-w-0">
+            <h2 className="text-xl font-display font-bold truncate">{profile.username}</h2>
+            <p className="text-xs ws-muted font-mono-num break-words">
               Rating {profile.rating} · Level {profile.level} · {isSignedIn ? userEmail : 'Guest account'}
             </p>
           </div>
         </div>
-        {!isSignedIn && (
-          <button type="button" onClick={onSignIn} className="ws-accent-bg px-4 py-2.5 rounded-xl text-xs font-semibold cursor-pointer">
-            Link Account with Google
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {onNavigate && (
+            <>
+              <button
+                type="button"
+                onClick={() => onNavigate('themes')}
+                className="px-3.5 h-9 rounded-xl ws-surface-2 border text-xs font-medium flex items-center gap-1.5 cursor-pointer hover:border-[var(--ws-accent)]"
+              >
+                <Palette className="w-3.5 h-3.5 ws-accent-text" /> Themes
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('settings')}
+                className="px-3.5 h-9 rounded-xl ws-surface-2 border text-xs font-medium flex items-center gap-1.5 cursor-pointer hover:border-[var(--ws-accent)]"
+              >
+                <Settings className="w-3.5 h-3.5 ws-accent-text" /> Settings
+              </button>
+            </>
+          )}
+          {!isSignedIn && (
+            <button type="button" onClick={onSignIn} className="ws-accent-bg px-4 h-9 rounded-xl text-xs font-semibold cursor-pointer">
+              Link Google
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Stats Grid */}

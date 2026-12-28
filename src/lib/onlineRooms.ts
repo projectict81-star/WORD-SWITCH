@@ -191,7 +191,13 @@ export async function joinFirestoreRoom(opts: {
     if (existing) {
       const updatedPlayers = room.players.map((p) =>
         p.id === opts.player.id
-          ? { ...p, name: opts.player.name.slice(0, 24), connected: true, lastSeen: now }
+          ? {
+              ...p,
+              name: opts.player.name.slice(0, 24),
+              avatarId: opts.player.avatarId || p.avatarId,
+              connected: true,
+              lastSeen: now,
+            }
           : p
       );
       const next: Partial<FirestoreRoomDoc> = { players: updatedPlayers, updatedAt: now };

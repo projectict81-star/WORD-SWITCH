@@ -1,4 +1,9 @@
 import type { ThemeId } from '../shared/types.ts';
+import avatarFoxUrl from '../assets/images/avatar_emerald_fox_1798016445346.jpg';
+import avatarOwlUrl from '../assets/images/avatar_owl_scholar_1798016445920.jpg';
+import avatarFalconUrl from '../assets/images/avatar_falcon_ace_1798016446698.jpg';
+import heroBannerUrl from '../assets/images/word_switch_hero_banner_1798016446372.jpg';
+import tournamentBannerUrl from '../assets/images/tournament_trophy_banner_1798016448332.jpg';
 
 export interface ThemeDefinition {
   id: ThemeId;
@@ -249,6 +254,8 @@ export function applyThemeToDom(themeId: ThemeId) {
   } else {
     root.classList.add('dark');
   }
+  root.style.colorScheme = theme.isLight ? 'light' : 'dark';
+  root.style.backgroundColor = theme.vars.bg;
   root.style.setProperty('--ws-bg', theme.vars.bg);
   root.style.setProperty('--ws-surface', theme.vars.surface);
   root.style.setProperty('--ws-surface-2', theme.vars.surface2);
@@ -261,14 +268,23 @@ export function applyThemeToDom(themeId: ThemeId) {
   root.style.setProperty('--ws-accent-fg', theme.vars.accentFg);
   root.style.setProperty('--ws-danger', theme.vars.danger);
   root.style.setProperty('--ws-warning', theme.vars.warning);
+
+  if (document.body) {
+    document.body.style.backgroundColor = theme.vars.bg;
+    document.body.style.color = theme.vars.text;
+  }
+  const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+  if (themeColorMeta) {
+    themeColorMeta.setAttribute('content', theme.vars.bg);
+  }
 }
 
 export const GENERATED_ASSETS = {
-  heroBanner: `${import.meta.env.BASE_URL}src/assets/images/word_switch_hero_banner_1798016446372.jpg`,
-  tournamentBanner: `${import.meta.env.BASE_URL}src/assets/images/tournament_trophy_banner_1798016448332.jpg`,
-  avatarFox: `${import.meta.env.BASE_URL}src/assets/images/avatar_emerald_fox_1798016445346.jpg`,
-  avatarOwl: `${import.meta.env.BASE_URL}src/assets/images/avatar_owl_scholar_1798016445920.jpg`,
-  avatarFalcon: `${import.meta.env.BASE_URL}src/assets/images/avatar_falcon_ace_1798016446698.jpg`,
+  heroBanner: heroBannerUrl,
+  tournamentBanner: tournamentBannerUrl,
+  avatarFox: avatarFoxUrl,
+  avatarOwl: avatarOwlUrl,
+  avatarFalcon: avatarFalconUrl,
 };
 
 export interface AvatarOption {

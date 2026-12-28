@@ -6,6 +6,7 @@ import type {
   ValidationResult,
   WordEntry,
 } from './types.ts';
+import { EN_ALL_WORDS } from './enWords.ts';
 
 interface DictionaryPack {
   meta: Omit<LanguageMeta, 'wordCount'>;
@@ -13,461 +14,12 @@ interface DictionaryPack {
   definitions: Record<string, Partial<WordEntry>>;
 }
 
-const ENGLISH_WORDS_3 = [
-  'CAT','BAT','HAT','MAT','RAT','SAT','PAT','FAT','VAT','OAT','EAT',
-  'COT','DOT','GOT','HOT','LOT','NOT','POT','ROT','TOT','JOT',
-  'CUT','BUT','GUT','HUT','JUT','NUT','OUT','PUT','RUT',
-  'BIT','FIT','HIT','KIT','LIT','PIT','SIT','WIT','ZIP','TIP','SIP','RIP','NIP','LIP','HIP','DIP',
-  'BET','GET','JET','LET','MET','NET','PET','SET','VET','WET','YET',
-  'BAD','DAD','FAD','HAD','LAD','MAD','PAD','SAD',
-  'BAG','GAG','HAG','LAG','NAG','RAG','SAG','TAG','WAG',
-  'BAN','CAN','FAN','MAN','PAN','RAN','TAN','VAN',
-  'BAR','CAR','FAR','JAR','MAR','PAR','TAR','WAR',
-  'BED','FED','LED','RED','WED',
-  'BEG','KEG','LEG','PEG',
-  'BIG','DIG','FIG','GIG','JIG','PIG','RIG','WIG',
-  'BIN','DIN','FIN','KIN','PIN','SIN','TIN','WIN',
-  'BOG','COG','DOG','FOG','HOG','JOG','LOG',
-  'BOX','FOX','POX','SOX',
-  'BUD','CUD','DUD','MUD',
-  'BUG','DUG','HUG','JUG','LUG','MUG','PUG','RUG','TUG',
-  'BUN','FUN','GUN','PUN','RUN','SUN',
-  'BUS','PUS','CUP','PUP','SUP',
-  'CAP','GAP','LAP','MAP','NAP','RAP','SAP','TAP','ZAP',
-  'COB','FOB','GOB','JOB','LOB','MOB','ROB','SOB',
-  'COD','GOD','MOD','NOD','POD','ROD','SOD',
-  'COP','HOP','LOP','MOP','POP','SOP','TOP',
-  'DAY','GAY','HAY','JAY','LAY','MAY','PAY','RAY','SAY','WAY',
-  'DEN','HEN','MEN','PEN','TEN','ZEN',
-  'DEW','FEW','HEW','NEW','PEW','SEW',
-  'DRY','FRY','PRY','TRY',
-  'EAR','OAR','TAR','CAR','FAR','JAR',
-  'EEL','FEE','LEE','SEE','TEE','WEE',
-  'END','AND','INK','OAK','OLD','ONE','ORE','OWN',
-  'FIN','FAN','FUN','FOG','FOR','FUR','FIR',
-  'FLY','PLY','SLY',
-  'GEM','HEM','MEN','MAN','MAP',
-  'HAM','JAM','RAM','SAM','YAM',
-  'HER','HIS','HIM','HUM','HUB','RUB','SUB','TUB','CUB',
-  'ICE','ACE','AGE','APE','ARE','ATE','AWE',
-  'JOY','BOY','COY','SOY','TOY',
-  'KEY','HAY','PAY','RAY','WAY',
-  'KID','BID','DID','HID','LID','MID','RID',
-  'LAB','CAB','DAB','FAB','GAB','JAB','NAB','TAB',
-  'LAW','JAW','PAW','RAW','SAW','YAW',
-  'LOW','BOW','COW','HOW','MOW','NOW','ROW','SOW','TOW','VOW','WOW',
-  'MIX','FIX','SIX','WAX','TAX','MAX',
-  'OIL','AIL','ILL','ALL','ELF','ELM',
-  'ONE','OWN','OWE','ORE','ODE',
-  'PAN','PIN','PUN','PEN','PAD','POD','PUG',
-  'PEA','SEA','TEA','YEA',
-  'PIE','DIE','LIE','TIE','VIE',
-  'RAM','RIM','RUM','RUG','RUN','RUT',
-  'SEA','SEE','SET','SEW','SIT','SIX','SOY','SUN','SUP',
-  'SKY','SHY','SPY','STY',
-  'TAN','TEN','TIN','TON','TOP','TOT','TOW','TOY','TUB','TUG',
-  'USE','URN','VAN','VOW','WAG','WAR','WAS','WAX','WAY','WEB','WED','WET','WHO','WHY','WIN','WIT','WOK','WON','WOO','WOW',
-  'YES','YET','Yew','YOU','ZAP','ZED','ZEN','ZIP','ZOO'
-].map((w) => w.toUpperCase());
-
-const ENGLISH_WORDS_4 = [
-  'FOOD','GOOD','GOAD','LOAD','LEAD','READ','REAL','SEAL','SEAT','BEAT','BOAT','COAT','COAL','GOAL','FOAL',
-  'MOOD','WOOD','HOOD','ROOD','FOOT','BOOT','HOOT','LOOT','MOOT','ROOT','SOOT','TOOT',
-  'FOLD','GOLD','HOLD','BOLD','COLD','MOLD','SOLD','TOLD','WOLD',
-  'CORD','FORD','LORD','WORD','WORK','FORK','CORK','PORK','YORK',
-  'FORM','WORM','NORM','FARM','HARM','WARM','BARD','CARD','HARD','LARD','WARD','YARD',
-  'FIRM','FIRE','HIRE','DIRE','MIRE','SIRE','TIRE','WIRE','LIME','TIME','MIME','DIME','RIME',
-  'LINE','FINE','DINE','MINE','NINE','PINE','VINE','WINE','LONE','BONE','CONE','DONE','GONE','HONE','NONE','TONE','ZONE',
-  'CARE','BARE','DARE','FARE','HARE','MARE','PARE','RARE','TARE','WARE',
-  'CAVE','GAVE','HAVE','PAVE','RAVE','SAVE','WAVE','LAVE','NAVE',
-  'CAKE','BAKE','FAKE','LAKE','MAKE','RAKE','SAKE','TAKE','WAKE',
-  'CALL','BALL','FALL','GALL','HALL','MALL','PALL','TALL','WALL',
-  'CAME','DAME','FAME','GAME','LAME','NAME','SAME','TAME',
-  'CAMP','DAMP','LAMP','RAMP','VAMP','LUMP','BUMP','DUMP','HUMP','JUMP','PUMP','RUMP',
-  'CARD','CART','DART','FART','HART','MART','PART','TART','WART',
-  'CASE','BASE','EASE','VASE','FAST','CAST','LAST','MAST','PAST','VAST',
-  'CHAT','THAT','WHAT','FLAT','SLAT','SPAT',
-  'CITY','PITY','SITE','BITE','CITE','KITE','MITE','RITE','FATE','DATE','GATE','HATE','LATE','MATE','RATE','SATE',
-  'CLAY','PLAY','SLAY','GRAY','PRAY','TRAY','FRAY',
-  'CODE','BODE','LODE','MODE','NODE','RODE','CORE','BORE','FORE','GORE','LORE','MORE','PORE','SORE','TORE','WORE',
-  'COOL','FOOL','POOL','TOOL','WOOL','BOOM','DOOM','LOOM','ROOM','ZOOM',
-  'COST','HOST','LOST','MOST','POST','TOST','CAST','COVE','DOVE','LOVE','MOVE','ROVE','WOVE',
-  'CROP','DROP','PROP','SHOP','STOP','CHOP','FLOP','PLOP','SLOP',
-  'DARK','BARK','HARK','LARK','MARK','PARK','PARK','LUCK','BUCK','DUCK','MUCK','PUCK','SUCK','TUCK',
-  'DEAL','HEAL','MEAL','PEAL','TEAL','VEAL','ZEAL','FEAR','BEAR','DEAR','GEAR','HEAR','NEAR','PEAR','REAR','SEAR','TEAR','WEAR','YEAR',
-  'DEED','FEED','HEED','NEED','REED','SEED','WEED','DEEP','BEEP','KEEP','PEEP','SEEP','WEEP',
-  'DOOR','POOR','MOOR','BOOR','BOOK','COOK','HOOK','LOOK','NOOK','ROOK','TOOK',
-  'DOWN','GOWN','TOWN','MOWN','SOWN',
-  'DUST','BUST','GUST','JUST','LUST','MUST','RUST','BEST','FEST','JEST','LEST','NEST','PEST','REST','TEST','VEST','WEST','ZEST',
-  'EAST','FEAST','FAST','FACT','PACT','TACT','FACE','LACE','MACE','PACE','RACE','ACE',
-  'FAIL','BAIL','HAIL','JAIL','MAIL','NAIL','PAIL','RAIL','SAIL','TAIL','WAIL',
-  'FAIR','HAIR','LAIR','PAIR','AIRY','WAIT','BAIT','GAIT',
-  'FILE','BILE','MILE','NILE','PILE','RILE','TILE','VILE','WILE',
-  'FILL','BILL','DILL','GILL','HILL','KILL','MILL','PILL','RILL','SILL','TILL','WILL',
-  'FIND','BIND','HIND','KIND','MIND','RIND','WIND','WINE','WING','KING','RING','SING','DING','PING','WING',
-  'FISH','DISH','WISH','FIST','LIST','MIST','HIST',
-  'FLOW','BLOW','GLOW','PLOW','SLOW','SNOW','SHOW','GROW','CROW',
-  'FOOL','POOL','SOUL','FOUL','HOUR','FOUR','POUR','SOUR','TOUR',
-  'FREE','TREE','GLEE','FLEE','KNEE',
-  'FROM','FROG','LOGY','CLOG','FLOG','SLOG','SMOG',
-  'GAIN','MAIN','PAIN','RAIN','VAIN','WAIN','LAIN','FAIN',
-  'GALE','BALE','DALE','HALE','MALE','PALE','SALE','TALE','VALE','WALE',
-  'GATE','LATE','MATE','RATE','STATE','SATE','TATE','WATE',
-  'GIFT','LIFT','RIFT','SIFT','GIST','LIST','MIST',
-  'GLAD','CLAD','FLAG','BRAG','DRAG','CRAG','SLAG','SNAG','STAG',
-  'GLOW','BLOW','FLOW','SLOW','SNOW','SHOW',
-  'GOAT','BOAT','COAT','MOAT','FOAL','COAL','GOAL','SOAK','COAX',
-  'GRAY','BRAY','CRAY','DRAY','FRAY','PRAY','TRAY','PLAY',
-  'GROW','CROW','BROW','PROW','FLOW','GLOW','SLOW','SNOW',
-  'HAND','BAND','LAND','SAND','WAND','HANG','BANG','FANG','GANG','PANG','RANG','SANG',
-  'HARD','CARD','BARD','WARD','YARD','HEAD','DEAD','LEAD','READ','BEAD','MEAD',
-  'HEAT','BEAT','FEAT','MEAT','NEAT','PEAT','SEAT','TEAT','HEAR','FEAR','GEAR','NEAR',
-  'HELP','KELP','YELP','HELM','HELD','MELD','WELD',
-  'HERO','ZERO','HERE','MERE','WERE','SERE',
-  'HIGH','SIGH','NIGH','PISH',
-  'HIVE','DIVE','FIVE','GIVE','JIVE','LIVE','RIVE','WIVE',
-  'HOME','COME','DOME','POME','ROME','SOME','TOME','HOLE','BOLE','DOLE','MOLE','POLE','ROLE','SOLE','VOLE',
-  'HOPE','COPE','DOPE','LOPE','MOPE','NOPE','POPE','ROPE','TOPE',
-  'HORN','BORN','CORN','FORN','MORN','PORN','TORN','WORN','LORN',
-  'HUNT','BUNT','PUNT','RUNT','HURT','CURT','BURT',
-  'ICON','IRON','INTO','IDEA','IDLE','ISLE',
-  'JACK','BACK','HACK','LACK','PACK','RACK','SACK','TACK','KICK','LICK','NICK','PICK','RICK','SICK','TICK','WICK',
-  'JUMP','BUMP','DUMP','HUMP','LUMP','PUMP','RUMP','SUMP',
-  'JUST','BUST','DUST','GUST','LUST','MUST','RUST',
-  'KEEN','BEEN','SEEN','TEEN','WEEN','KEEP','BEEP','DEEP','PEEP','SEEP','WEEP',
-  'KNIT','KNOT','KNOW','KNEW','KNEE',
-  'LACE','FACE','MACE','PACE','RACE','LAKE','BAKE','CAKE','FAKE','MAKE','RAKE','SAKE','TAKE','WAKE',
-  'LAMP','CAMP','DAMP','RAMP','VAMP','LAME','CAME','DAME','FAME','GAME','NAME','SAME','TAME',
-  'LANE','BANE','CANE','DANE','FANE','MANE','PANE','SANE','VANE','WANE',
-  'LEAN','BEAN','DEAN','MEAN','WEAN','LEAP','HEAP','REAP','PEAP',
-  'LEND','BEND','FEND','MEND','REND','SEND','TEND','VEND','WEND',
-  'LESS','MESS','JESS','BESS','LOSS','BOSS','MOSS','TOSS','FOSS',
-  'LIFE','WIFE','RIFE','FIFE','LIFT','GIFT','RIFT','SIFT',
-  'LIST','FIST','MIST','LAST','CAST','FAST','MAST','PAST','VAST',
-  'LOCK','COCK','DOCK','HOCK','MOCK','POCK','ROCK','SOCK','TOCK',
-  'LONG','BONG','DONG','GONG','SONG','TONG','LOON','BOON','COON','MOON','NOON','SOON',
-  'LOSE','DOSE','HOSE','NOSE','POSE','ROSE','TOSE',
-  'MARE','BARE','CARE','DARE','FARE','HARE','PARE','RARE','TARE','WARE',
-  'MASK','BASK','CASK','TASK','MARK','BARK','DARK','HARK','LARK','PARK',
-  'MATE','DATE','FATE','GATE','HATE','LATE','RATE','SATE',
-  'MATH','BATH','LATH','PATH','OATH','MOTH','BOTH',
-  'MICE','DICE','LICE','NICE','RICE','VICE',
-  'MIND','BIND','FIND','KIND','RIND','WIND','MINT','DINT','HINT','LINT','PINT','TINT',
-  'MOON','BOON','LOON','NOON','SOON','MORE','BORE','CORE','FORE','GORE','LORE','PORE','SORE','TORE','WORE',
-  'MOVE','DOVE','LOVE','ROVE','WOVE','COVE',
-  'NAIL','BAIL','FAIL','HAIL','JAIL','MAIL','PAIL','RAIL','SAIL','TAIL','WAIL',
-  'NAME','CAME','DAME','FAME','GAME','LAME','SAME','TAME',
-  'NEAR','BEAR','DEAR','FEAR','GEAR','HEAR','PEAR','REAR','SEAR','TEAR','WEAR','YEAR',
-  'NECK','DECK','HECK','PECK','RECK','NEED','DEED','FEED','HEED','REED','SEED','WEED',
-  'NEST','BEST','FEST','JEST','LEST','PEST','REST','TEST','VEST','WEST','ZEST',
-  'NEWS','DEWS','HEWS','PEWS','SEWS','NEXT','TEXT',
-  'NICE','DICE','LICE','MICE','RICE','VICE','NINE','DINE','FINE','LINE','MINE','PINE','VINE','WINE',
-  'NODE','BODE','CODE','LODE','MODE','RODE','NOTE','COTE','DOTE','MOTE','ROTE','TOTE','VOTE',
-  'OPEN','OVEN','OVER','ONCE','ONLY','OATH','OARS',
-  'PACE','FACE','LACE','MACE','RACE','PACK','BACK','HACK','JACK','LACK','RACK','SACK','TACK',
-  'PAGE','CAGE','GAGE','MAGE','RAGE','SAGE','WAGE',
-  'PAID','LAID','MAID','RAID','SAID','PAIN','GAIN','LAIN','MAIN','RAIN','VAIN',
-  'PALE','BALE','DALE','GALE','HALE','MALE','SALE','TALE','VALE',
-  'PALM','BALM','CALM','HALM','MALM',
-  'PARK','BARK','DARK','HARK','LARK','MARK','PART','CART','DART','HART','MART','TART',
-  'PASS','BASS','LASS','MASS','SASS','PATH','BATH','LATH','MATH',
-  'PEAK','BEAK','LEAK','TEAK','WEAK','PEAL','DEAL','HEAL','MEAL','REAL','SEAL','TEAL','VEAL','ZEAL',
-  'PICK','KICK','LICK','NICK','RICK','SICK','TICK','WICK','PIKE','BIKE','DIKE','HIKE','LIKE','MIKE','TIKE',
-  'PLAN','CLAN','FLAN','PLAY','CLAY','SLAY','GRAY','PRAY','TRAY',
-  'PLOT','BLOT','CLOT','SLOT','PLUG','SLUG','CHUG','DRUG','THUG',
-  'POET','PORT','FORT','MORT','SORT','TORT','POST','COST','HOST','LOST','MOST',
-  'POND','BOND','FOND','PURE','CURE','LURE','SURE','TORE','WORE',
-  'QUIT','SUIT','QUIP','QUIZ','QUAD',
-  'RAIN','GAIN','LAIN','MAIN','PAIN','VAIN','RANK','BANK','DANK','HANK','LANK','SANK','TANK','YANK',
-  'READ','BEAD','DEAD','HEAD','LEAD','MEAD','REAL','DEAL','HEAL','MEAL','PEAL','SEAL','TEAL','VEAL',
-  'RIDE','BIDE','HIDE','SIDE','TIDE','WIDE','RING','DING','KING','PING','SING','WING',
-  'ROAD','GOAD','LOAD','TOAD','ROAR','BOAR','HOAR','SOAR','ROCK','DOCK','HOCK','LOCK','MOCK','SOCK',
-  'ROLE','BOLE','DOLE','HOLE','MOLE','POLE','SOLE','VOLE','ROOF','GOOF','POOF','WOOF',
-  'ROPE','COPE','DOPE','HOPE','LOPE','MOPE','NOPE','POPE','ROSE','DOSE','HOSE','LOSE','NOSE','POSE',
-  'RULE','MULE','YULE','RUSH','BUSH','GUSH','HUSH','LUSH','MUSH','PUSH',
-  'SAFE','CAFE','SAIL','BAIL','FAIL','HAIL','JAIL','MAIL','NAIL','PAIL','RAIL','TAIL','WAIL',
-  'SALT','HALT','MALT','SAND','BAND','HAND','LAND','WAND','SAVE','CAVE','GAVE','HAVE','PAVE','RAVE','WAVE',
-  'SEAL','DEAL','HEAL','MEAL','PEAL','REAL','TEAL','VEAL','ZEAL','SEAT','BEAT','FEAT','HEAT','MEAT','NEAT',
-  'SEED','DEED','FEED','HEED','NEED','REED','WEED','SEEK','LEEK','MEEK','PEEK','REEK','WEEK',
-  'SELF','PELF','SELL','BELL','CELL','DELL','FELL','HELL','TELL','WELL','YELL',
-  'SEND','BEND','FEND','LEND','MEND','REND','TEND','VEND','WEND','SENT','BENT','DENT','LENT','PENT','RENT','TENT','VENT','WENT',
-  'SHIP','CHIP','CLIP','DRIP','FLIP','GRIP','SLIP','SNIP','TRIP','WHIP',
-  'SHOP','CHOP','CROP','DROP','FLOP','PLOP','PROP','SLOP','STOP',
-  'SHOW','BLOW','CROW','FLOW','GLOW','GROW','SLOW','SNOW',
-  'SIDE','BIDE','HIDE','RIDE','TIDE','WIDE','SIGN','SING','KING','RING','DING','PING','WING',
-  'SINK','DINK','FINK','LINK','MINK','PINK','RINK','WINK','SIZE','DIZE',
-  'SKIN','SHIN','SPIN','THIN','TWIN','SKIP','SLIP','SNIP','TRIP','WHIP',
-  'SLOW','BLOW','CROW','FLOW','GLOW','GROW','SHOW','SNOW',
-  'SOFT','LOFT','SOIL','BOIL','COIL','FOIL','ROIL','TOIL',
-  'SOLE','BOLE','DOLE','HOLE','MOLE','POLE','ROLE','SOME','COME','DOME','HOME','ROME','TOME',
-  'SONG','BONG','DONG','GONG','LONG','TONG','SOON','BOON','LOON','MOON','NOON',
-  'SORT','FORT','MORT','PORT','TORT','SOUL','FOUL','SOUR','FOUR','HOUR','POUR','TOUR',
-  'STAR','SCAR','SPAR','STAY','SWAY','PLAY','CLAY','SLAY','STEP','STOP','SHOP','CROP',
-  'SWAP','SWAM','SWAN','SWAT','SWIM','SLAM','SLAP','SLIM','SLOT',
-  'TAIL','BAIL','FAIL','HAIL','JAIL','MAIL','NAIL','PAIL','RAIL','SAIL','WAIL',
-  'TAKE','BAKE','CAKE','FAKE','LAKE','MAKE','RAKE','SAKE','WAKE','TALE','BALE','DALE','GALE','HALE','MALE','PALE','SALE','VALE',
-  'TALK','BALK','CALK','WALK','TALL','BALL','CALL','FALL','GALL','HALL','MALL','PALL','WALL',
-  'TAPE','CAPE','GAPE','NAPE','RAPE','RAPT','TEAM','BEAM','REAM','SEAM',
-  'TEAR','BEAR','DEAR','FEAR','GEAR','HEAR','NEAR','PEAR','REAR','SEAR','WEAR','YEAR',
-  'TECH','TENT','BENT','DENT','LENT','PENT','RENT','SENT','VENT','WENT',
-  'TEST','BEST','FEST','JEST','LEST','NEST','PEST','REST','VEST','WEST','ZEST',
-  'TEXT','NEXT','THAN','THAT','WHAT','CHAT','THIN','CHIN','SHIN','SKIN','SPIN','TWIN',
-  'TIDE','BIDE','HIDE','RIDE','SIDE','WIDE','TILE','BILE','FILE','MILE','NILE','PILE','RILE','VILE','WILE',
-  'TIME','DIME','LIME','MIME','RIME','TIRE','DIRE','FIRE','HIRE','MIRE','SIRE','WIRE',
-  'TOAD','GOAD','LOAD','ROAD','TONE','BONE','CONE','DONE','GONE','HONE','LONE','NONE','ZONE',
-  'TOOL','COOL','FOOL','POOL','WOOL','TORN','BORN','CORN','HORN','MORN','WORN',
-  'TOUR','FOUR','HOUR','POUR','SOUR','TOWN','DOWN','GOWN','MOWN','SOWN',
-  'TRAP','WRAP','TREE','FREE','FLEE','GLEE','KNEE','TRIM','BRIM','GRIM','PRIM',
-  'TRUE','BLUE','CLUE','FLUE','GLUE','TUNE','DUNE','JUNE','RUNE',
-  'TURN','BURN','TURN','TYPE','HYPE','UNIT','VALE','VANE','VARY','VERY',
-  'VIEW','VINE','DINE','FINE','LINE','MINE','NINE','PINE','WINE',
-  'VOID','VOTE','COTE','DOTE','MOTE','NOTE','ROTE','TOTE',
-  'WAGE','CAGE','GAGE','MAGE','PAGE','RAGE','SAGE','WAIT','BAIT','GAIT',
-  'WAKE','BAKE','CAKE','FAKE','LAKE','MAKE','RAKE','SAKE','TAKE',
-  'WALL','BALL','CALL','FALL','GALL','HALL','MALL','PALL','TALL',
-  'WANT','WAND','BAND','HAND','LAND','SAND','WARM','FARM','HARM','BARD','CARD','HARD','WARD','YARD',
-  'WASH','BASH','CASH','DASH','GASH','HASH','LASH','MASH','RASH','SASH',
-  'WAVE','CAVE','GAVE','HAVE','PAVE','RAVE','SAVE','WEAK','BEAK','LEAK','PEAK','TEAK',
-  'WEAR','BEAR','DEAR','FEAR','GEAR','HEAR','NEAR','PEAR','REAR','SEAR','TEAR','YEAR',
-  'WEEK','LEEK','MEEK','PEEK','REEK','SEEK','WELL','BELL','CELL','DELL','FELL','HELL','SELL','TELL','YELL',
-  'WEST','BEST','FEST','JEST','LEST','NEST','PEST','REST','TEST','VEST','ZEST',
-  'WIDE','BIDE','HIDE','RIDE','SIDE','TIDE','WILD','GILD','MILD','WILL','BILL','DILL','FILL','GILL','HILL','KILL','MILL','PILL','SILL','TILL',
-  'WIND','BIND','FIND','HIND','KIND','MIND','RIND','WINE','DINE','FINE','LINE','MINE','NINE','PINE','VINE',
-  'WING','DING','KING','PING','RING','SING','WIRE','DIRE','FIRE','HIRE','MIRE','SIRE','TIRE',
-  'WISE','RISE','WISH','DISH','FISH','WITH','WOLF','GOLF','WOOD','FOOD','GOOD','HOOD','MOOD',
-  'WORD','CORD','FORD','LORD','WORK','CORK','FORK','PORK','YORK','WORM','FORM','NORM',
-  'WORN','BORN','CORN','HORN','MORN','TORN','WRAP','TRAP','YARD','BARD','CARD','HARD','WARD',
-  'YARN','BARN','DARN','TARN','YEAR','BEAR','DEAR','FEAR','GEAR','HEAR','NEAR','PEAR','REAR','SEAR','TEAR','WEAR',
-  'YELL','BELL','CELL','DELL','FELL','HELL','SELL','TELL','WELL','ZERO','HERO','ZONE','BONE','CONE','DONE','GONE','HONE','LONE','NONE','TONE',
-  'ZOOM','BOOM','DOOM','LOOM','ROOM'
-].map((w) => w.toUpperCase());
-
-const ENGLISH_WORDS_5 = [
-  'LIGHT','MIGHT','NIGHT','RIGHT','SIGHT','TIGHT','FIGHT','BIGHT','WIGHT',
-  'HEART','HEARD','BEARD','BOARD','HOARD',
-  'HOUSE','MOUSE','LOUSE','SOUSE','ROUSE','DOUSE',
-  'STONE','ALONE','ATONE','CLONE','CRONE','DRONE','PHONE','PRONE','SHONE','STOVE','STORE','SNORE','SPORE','SCORE','CHORE','SHORE',
-  'SCALE','SHALE','STALE','WHALE','SMILE','STYLE','WHILE',
-  'SPACE','SPICE','SLICE','PRICE','PRIDE','BRIDE','GRIDE','CRIED','DRIED','FRIED','PRIED','TRIED',
-  'BRAIN','DRAIN','GRAIN','PLAIN','SLAIN','SPAIN','STAIN','TRAIN','CHAIN',
-  'PLANT','SLANT','BLAND','BRAND','GLAND','GRAND','STAND',
-  'BLADE','GLADE','GRADE','SHADE','SPADE','TRADE','FRAME','FLAME','BLAME',
-  'BLANK','CLANK','FLANK','PLANK','PRANK','FRANK','CRANK','DRANK','SHANK','THANK',
-  'BLAST','BOAST','COAST','ROAST','TOAST','BEAST','FEAST','LEAST','YEAST',
-  'BLOCK','CLOCK','FLOCK','SHOCK','STOCK','SMOCK','CRACK','BLACK','SLACK','STACK','TRACK',
-  'BLOOM','BROOM','GLOOM','GROOM','ROOMY','COULD','WOULD','SHOULD',
-  'BOARD','HOARD','BREAD','DREAD','TREAD','BREAK','CREAK','FREAK','STEAK','STREAK',
-  'BRING','CLING','FLING','SLING','STING','SWING','THING','WRING',
-  'BROWN','CLOWN','CROWN','DROWN','FROWN','GROWN','THROWN',
-  'BUILD','GUILD','QUILT','BUILT','GUILT',
-  'CABLE','FABLE','GABLE','LABEL','TABLE','SABLE',
-  'CHARM','CHART','SMART','START','STARE','SNARE','SPARE','SHARE','SCARE',
-  'CHEAP','CHEST','CREST','WREST','QUEST','GUEST',
-  'CHIME','CRIME','GRIME','PRIME','SLIME','CLIMB',
-  'CLEAR','BLEAR','CLEAN','GLEAN','GLEAM','CREAM','DREAM','STEAM','TREAM',
-  'CLOSE','CLOVE','GLOVE','GROVE','DROVE','PROVE','TROVE',
-  'CLOUD','CLOUT','SNOUT','SCOUT','SHOUT','SPOUT','STOUT','TROUT','ABOUT',
-  'COLOR','COLON','COULD','COUNT','MOUNT','FOUNT',
-  'CRAFT','DRAFT','GRAFT','SHAFT','SHIFT','DRIFT','SWIFT','THRIFT',
-  'CRANE','CRATE','GRATE','IRATE','PLATE','SLATE','STATE','SKATE','SHAPE','SHADE',
-  'CRASH','BRASH','CLASH','FLASH','SLASH','SMASH','TRASH',
-  'CREEP','SLEEP','STEEP','SWEEP','SHEEP','CHEAP',
-  'CROSS','GROSS','FLOSS','GLOSS','CLASS','GLASS','GRASS','BRASS',
-  'DANCE','LANCE','CHANCE','GLANCE',
-  'DRAFT','DRAMA','DREAM','DRESS','PRESS','BLESS','CHESS','GUSSY',
-  'DRIVE','DRILL','FRILL','GRILL','SKILL','SPILL','STILL','TRILL','SWILL',
-  'EARLY','EARTH','HEARTH','WORTH','NORTH','FORTH',
-  'ELDER','OLDER','ALDER','ALTER','LATER','WATER','CATER','HATER','MATER','RATER',
-  'ERROR','ELBOW','ENTER','INTER','OUTER','UTTER',
-  'FAITH','FAINT','PAINT','SAINT','TAINT','POINT','JOINT',
-  'FIELD','WIELD','YIELD','SHIELD',
-  'FLASH','FLASK','FLESH','FRESH','FROST','GHOST','HOIST','JOIST','MOIST',
-  'FLOOR','FLOOD','BLOOD','BLOND','BLIND','GRIND',
-  'FORCE','FORGE','GORGE','LARGE','BARGE','CARGO',
-  'FOUND','BOUND','HOUND','MOUND','POUND','ROUND','SOUND','WOUND',
-  'FRONT','FROST','GRANT','GRASP','GRASS','GREEN','GREET','SWEET','SHEET','FLEET','SLEET','STREET',
-  'GUIDE','GLIDE','SLIDE','PRIDE','BRIDE','SHIED',
-  'HAPPY','NAPPY','SAPPY','SNAPY','ZAPPY',
-  'HONEY','MONEY','BONEY','CONEY',
-  'HORSE','WORSE','NORSE','HOUSE','MOUSE','NOISE','POISE',
-  'HOTEL','MOTEL','MODEL','YODEL',
-  'IMAGE','USAGE','STAGE','STAVE','SAVE',
-  'INDEX','INNER','INTER','INTRO','INPUT',
-  'JUICE','SLUICE','JUDGE','FUDGE','NUDGE','BUDGE','RIDGE','MIDGE',
-  'KNOCK','BLOCK','CLOCK','FLOCK','SHOCK','STOCK',
-  'LAYER','MAYOR','MINOR','MAJOR','MANOR',
-  'LEARN','YEARN','PEARL','EARLY',
-  'LEVEL','LEVER','NEVER','SEVER','EVER','FEVER','RIVER','GIVER','LIVER',
-  'LOVER','COVER','HOVER','MOVER','ROVER','POWER','TOWER','LOWER','ROWER','SOWER',
-  'LUNCH','BUNCH','HUNCH','MUNCH','PUNCH',
-  'MAGIC','MANIC','PANIC','LOGIC','TOXIC','TONIC','SONIC',
-  'MARCH','LARCH','PARCH','PATCH','BATCH','CATCH','HATCH','LATCH','MATCH','WATCH',
-  'METAL','PETAL','FETAL','TOTAL','FATAL','VITAL',
-  'MIGHT','LIGHT','NIGHT','RIGHT','SIGHT','TIGHT','FIGHT',
-  'MINOR','MAJOR','MANOR','MAYOR','MOTOR','ROTOR',
-  'MONTH','MOUTH','SOUTH','YOUTH','NORTH','WORTH',
-  'MUSIC','BASIC','MAGIC','LOGIC',
-  'NOBLE','TABLE','CABLE','FABLE','SABLE',
-  'NORTH','FORTH','WORTH','BIRTH','MIRTH','GIRTH',
-  'OCEAN','ORDER','OTHER','OWNER','OFFER',
-  'PARTY','PARTS','DARTS','HARTS','CARTS','MARTS','TARTS','WARTS',
-  'PEACE','PLACE','PLANE','PLATE','PLANT','PLANK','BLANK',
-  'PHONE','PRONE','STONE','CLONE','DRONE','SHONE',
-  'PIECE','PRICE','PRIDE','PRIME','PRINT','PAINT','POINT',
-  'PILOT','PIVOT','PIANO','PIZZA',
-  'POWER','TOWER','LOWER','ROWER','SOWER','MOWER','BOWER','COWER',
-  'PRIZE','PRICE','PRIME','PRIDE','PRONE',
-  'PROOF','ROOFS','ALOOF','SPOOF',
-  'QUICK','BRICK','CHICK','CLICK','FLICK','PRICK','SLICK','STICK','THICK','TRICK',
-  'QUIET','QUILT','BUILT','GUILT','SUITS',
-  'RADIO','RATIO','PATIO','RAINY','BRAIN','TRAIN','CHAIN','PLAIN','GRAIN','DRAIN',
-  'REACH','BEACH','LEACH','PEACH','TEACH','BENCH','TENCH','WINCH','PINCH','CINCH',
-  'READY','HEADY','BEADY','HEAVY','LEAFY',
-  'RIVER','GIVER','LIVER','FEVER','LEVER','NEVER','SEVER','OVER',
-  'ROUND','BOUND','FOUND','HOUND','MOUND','POUND','SOUND','WOUND',
-  'ROYAL','LOYAL','LOCAL','VOCAL','FOCAL',
-  'SCALE','SCARE','SHARE','SHORE','SCORE','SNORE','SPORE','STORE','STOVE',
-  'SENSE','DENSE','TENSE','FENCE','HENCE','PENCE',
-  'SHAKE','BRAKE','DRAKE','FLAKE','QUAKE','SNAKE','STAKE','SLATE','STATE','PLATE',
-  'SHAPE','SHAVE','SLAVE','BRAVE','CRAVE','GRAVE','STAVE',
-  'SHARP','SHARK','SPARK','STARK','BARK','DARK','MARK','PARK',
-  'SHEEP','SLEEP','STEEP','SWEEP','CREEP','CHEEP',
-  'SHELL','SHILL','SKILL','SPILL','STILL','TRILL','DRILL','GRILL',
-  'SHINE','SHIRT','SHORT','SHOUT','SCOUT','SPOUT','STOUT',
-  'SHOCK','BLOCK','CLOCK','FLOCK','KNOCK','STOCK',
-  'SHORE','CHORE','SCORE','SNORE','SPORE','STORE',
-  'SIGHT','FIGHT','LIGHT','MIGHT','NIGHT','RIGHT','TIGHT',
-  'SKILL','SPILL','STILL','DRILL','FRILL','GRILL','TRILL',
-  'SLIDE','GLIDE','GUIDE','PRIDE','BRIDE','SHIED',
-  'SMALL','SMILE','SMOKE','SNAKE','SNOWY','SOLID',
-  'SOUND','BOUND','FOUND','HOUND','MOUND','POUND','ROUND','WOUND',
-  'SPACE','SPADE','SPARE','SPARK','SPEAK','SPEAR','SPEND','SPICE','SPINE','SPIRE',
-  'SPORT','SHORT','SNORT','STORY','STORM','STORK',
-  'STACK','BLACK','CLACK','CRACK','FLACK','SLACK','TRACK',
-  'STAFF','STIFF','CLIFF','WHIFF','SNIFF',
-  'STAGE','STALE','STAMP','STAND','STARE','STARK','START','STATE','STAVE',
-  'STEAM','GLEAM','CREAM','DREAM','STEAL','STEEP','STEEL','STEER',
-  'STEEL','KNEEL','WHEEL','STEEP','STEER','SHEER','CHEER',
-  'STONE','CLONE','DRONE','PHONE','PRONE','SHONE','STOVE','STORE',
-  'STORM','STORK','STORY','SHORT','SPORT',
-  'STORY','GLORY','GORY','STORY','STRIP','STRUT',
-  'STUDY','STURD','STUFF','STUMP','STUNG','STUNT',
-  'STYLE','STILE','SMILE','WHILE','WILE',
-  'SUGAR','SUPER','SOBER','LOWER','POWER','TOWER',
-  'SWEET','FLEET','GREET','SHEET','SLEET','STREET','SWEAT','SWEPT',
-  'TABLE','CABLE','FABLE','GABLE','SABLE','TASTE','WASTE','PASTE','HASTE','BASTE','CASTE',
-  'TEACH','BEACH','LEACH','PEACH','REACH',
-  'THANK','BANK','BLANK','CLANK','CRANK','DRANK','FLANK','FRANK','PLANK','PRANK','SHANK',
-  'THEME','THESE','THICK','THIEF','THING','THINK','THIRD','THORN','THOSE','THREE','THROW',
-  'TIGER','TIMER','LINER','DINER','FINER','MINER','WINER',
-  'TITLE','VITAL','TOTAL','FATAL','METAL','PETAL',
-  'TODAY','TONES','TOOLS','TOOTH','BOOTH','SOOTH','TOPIC','TORCH','PORCH','TOUCH','COUCH','POUCH','VOUCH',
-  'TOWER','BOWER','COWER','LOWER','MOWER','POWER','ROWER','SOWER',
-  'TRACK','BLACK','CRACK','SLACK','STACK','TRADE','BLADE','GLADE','GRADE','SHADE','SPADE',
-  'TRAIN','BRAIN','CHAIN','DRAIN','GRAIN','PLAIN','SLAIN','STAIN',
-  'TREAT','GREAT','BLEAT','CLEAT','WHEAT','CHEAT',
-  'TRICK','BRICK','CHICK','CLICK','FLICK','PRICK','SLICK','STICK','THICK',
-  'TRUST','CRUST','BRUST','FROST','TRUTH','YOUTH','MOUTH','SOUTH',
-  'VALUE','VALVE','VALID','VAULT','FAULT','GILT',
-  'VERSE','WORSE','HORSE','NORSE','NURSE','CURSE','PURSE',
-  'VIDEO','VOICE','CHOICE','AVOID','ALIVE','OLIVE',
-  'WATCH','BATCH','CATCH','HATCH','LATCH','MATCH','PATCH',
-  'WATER','CATER','HATER','LATER','MATER','RATER','WAFER',
-  'WHEEL','KNEEL','STEEL','WHERE','THERE','WHICH','WHILE','WHITE','WHOSE',
-  'WORDS','WORKS','WORLD','WORRY','WORSE','WORTH','WOULD','WOUND',
-  'WRITE','WROTE','WRONG','WRECK','WRING','BRING','CLING','FLING','SLING','STING','SWING','THING',
-  'YOUTH','MOUTH','SOUTH','NORTH','WORTH','FORTH','YOUNG','FOUND','SOUND','ROUND',
-  'SPATE','SHAPE','STADE','STAVE','SCARE','SHARE','SNARE','STARE','SWARE','SHALE','SCALE','STALE',
-  'SPINE','SHONE','SHINE','SWINE','THINE','BRINE','DRINE','TWINE','WHINE','SLICE','SPICE','PRICE','TRICE'
-].map((w) => w.toUpperCase()).filter((w) => w.length === 5);
-
-const ENGLISH_WORDS_6 = [
-  'LETTER','BETTER','FETTER','SETTER','WETTER','MATTER','BATTER','HATTER','PATTER','TATTER','CATTER',
-  'MASTER','FASTER','CASTER','EASTER','PASTER','TASTER','WASTER','POSTER','FOSTER','ROSTER',
-  'BRIGHT','FLIGHT','FRIGHT','PLIGHT','SLIGHT','WEIGHT','HEIGHT','KNIGHT',
-  'SILVER','GILDER','TILLER','FILLER','KILLER','MILLER','PILLER','BILLER','DILLER',
-  'BUTTER','CUTTER','GUTTER','MUTTER','PUTTER','BITTER','FITTER','HITTER','LITTER','SITTER','TITTER',
-  'WINTER','SINTER','MINTED','HINTED','TINTED','DINNER','PINNER','SINNER','WINNER','BANNER','TANNER','CANNER','MANNER',
-  'GARDEN','HARDEN','WARDEN','PARDON','BURDEN',
-  'MARKET','BASKET','CASKET','GASKET','PACKET','JACKET','RACKET','LOCKET','POCKET','ROCKET','SOCKET',
-  'BATTLE','CATTLE','RATTLE','TATTLE','SETTLE','KETTLE','NETTLE','METTLE','BOTTLE',
-  'BORDER','ORDER','WARDER','HARDER','LARDER','READER','LEADER','HEADER','FEEDER','SEEDER','WEEDER',
-  'STREAM','STREAK','STREET','STREWN','SPREAD',
-  'CHANGE','CHANCE','CHARGE','CHASTE','CHOICE',
-  'DANGER','RANGER','MANGER','HANGER','SINGER','FINGER','GINGER','LINGER','RINGER','TINGER','WINGER',
-  'PLANET','PLATES','PLACED','PLAYED','PLAYER','PRAYER','FRAYER','SPRAYER',
-  'BRIDGE','FRIDGE','RIDGES','BRIDAL',
-  'CASTLE','FASTEN','LISTEN','GLISTEN',
-  'SIMPLE','DIMPLE','PIMPLE','RIPPLE','TIPPLE','SAMPLE','TEMPLE','TUMBLE','RUMBLE','HUMBLE','FUMBLE','JUMBLE','BUMBLE',
-  'STRING','SPRING','STRONG','STROKE','STRIPE','STRIDE','STRIVE','THRIVE',
-  'GROUND','AROUND','PROUND','BOUND','HOUNDS','MOUNDS','POUNDS','ROUNDS','SOUNDS','WOUNDS',
-  'SISTER','MISTER','LISTER','BLISTER','TWISTER','POSTER','ROOSTER',
-  'CORNER','FORMER','WARMER','FARMER','HARMER','BARTER','CHARTER','DARTER','PARTER','STARTER','TARTER',
-  'STABLE','TABLES','CABLES','FABLES','GABLES','LABELS','CRADLE','PADDLE','SADDLE','MIDDLE','FIDDLE','RIDDLE',
-  'CREATE','CREAMS','DREAMS','STEAMS','SREAMS',
-  'GLOBAL','VERBAL','HERBAL','FORMAL','NORMAL','PORTAL','MORTAL',
-  'ACTION','NATION','RATION','MOTION','NOTION','POTION','LOTION','OPTION',
-  'FACTOR','SECTOR','VECTOR','RECTOR','DOCTOR','MENTOR','EDITOR','AUTHOR',
-  'COVERS','LOVERS','MOVERS','ROVERS','HOVERS','TOWERS','POWERS','LOWERS','ROWERS','SOWERS','MOWERS','BOWERS',
-  'PLATES','SLATES','SKATES','CRATES','GRATES','STATES','SHATES','SPATES',
-  'TRAINS','BRAINS','CHAINS','DRAINS','GRAINS','PLAINS','STAINS',
-  'FLAMES','BLAMES','FRAMES','GAMES','NAMES','TAMES','SHAMES',
-  'STONES','CLONES','DRONES','PHONES','SHONES','THRONES','SCORES','SHORES','SNORES','SPORES','STORES','CHORES',
-  'LIGHTS','MIGHTS','NIGHTS','RIGHTS','SIGHTS','TIGHTS','FIGHTS','FLIGHTS',
-  'WORDS','WORLDS','SWORD','BOARD','BOARDS','HOARDS',
-  'TRAVEL','GRAVEL','NAVEL','RAVEL','SHOVEL','HOVEL','NOVEL',
-  'SUMMER','HUMMER','BUMMER','DRUMMER','SIMMER','DIMMER','TRIMMER','HAMMER','JAMMER','STAMMER',
-  'SILVER','LIVER','RIVER','RIVERS','GIVERS','LIVERS','DIVERS','DRIVERS',
-  'FOLLOW','HOLLOW','MELLOW','YELLOW','FELLOW','PILLOW','WILLOW','BILLOW',
-  'NATURE','MATURE','FUTURE','SECURE','CURE','PURE','FIGURE',
-  'SCHOOL','SPOOL','STOOL','SMOOTH','SHOOT','SHOOTS','BOOTS','ROOTS','HOOTS','LOOTS',
-  'FRIEND','FIEND','TREND','BLEND','SPEND','ATTEND','EXTEND','INTEND','DEFEND','OFFEND',
-  'SWITCH','STITCH','SNITCH','TWITCH','GLITCH','KITCH'
-].map((w) => w.toUpperCase()).filter((w) => w.length === 6);
-
-const ENGLISH_WORDS_7 = [
-  'LETTERS','BETTERS','FETTERS','SETTERS','MATTERS','BATTERS','HATTERS','PATTERS','TATTERS','SHATTER','CHATTER','CLATTER','FLATTER','PLATTER','SPATTER',
-  'MASTERS','CASTERS','FASTERS','EASTERS','PASTERS','TASTERS','WASTERS','POSTERS','FOSTERS','ROSTERS','BOOSTER','ROOSTER',
-  'SINGING','RINGING','WINGING','PINGING','DINGING','KINGING','HANGING','BANGING','RANGING','BRINGING',
-  'PLAYING','SLAYING','PRAYING','FRAYING','STAYING','SWAYING','CLAYING','HEARING','BEARING','FEARING','GEARING','NEARING','TEARING','WEARING','SEARING',
-  'WALKING','TALKING','BALKING','CAULKING','MARKING','BARKING','PARKING','DARKING','HARKING','LARKING','WORKING','FORKING','CORKING',
-  'READERS','LEADERS','HEADERS','FEEDERS','SEEDERS','WEEDERS','TRADERS','GRADERS','SHADERS','HEADERS','DEALERS','HEALERS','SEALERS','PEALERS',
-  'CHANGES','CHARGES','CHANCES','DANCERS','LANCERS','RANGERS','MANGERS','HANGERS','DANGERS','SINGERS','FINGERS','LINGERS','RINGERS','WINGERS',
-  'LIGHTER','FIGHTER','MIGHTER','TIGHTER','BRIGHTER','SLIGHTER','RIGHTER','WRITER',
-  'STARTED','CHARTED','PARTED','DARTED','CARTED','MARTED','SMARTED','STARE','STARING','SHARING','SCARING','SNARING','SPARING','CARING','DARING',
-  'SAMPLES','SIMPLES','DIMPLES','PIMPLES','TEMPLES','TUMBLES','RUMBLES','HUMBLES','FUMBLES','JUMBLES','BUMBLES','CRUMBLE','GRUMBLE','STUMBLE',
-  'MARKETS','BASKETS','CASKETS','GASKETS','PACKETS','JACKETS','RACKETS','LOCKETS','POCKETS','ROCKETS','SOCKETS','TICKETS','PICKETS','WICKETS',
-  'STRINGS','SPRINGS','STROKES','STRIPES','STRIDES','STRIVES','THRIVES','STRONGS','STRANGE','STRANGLE',
-  'GROUNDS','ROUNDS','SOUNDS','POUNDS','MOUNDS','HOUNDS','BOUNDS','WOUNDS','FOUNDED','BOUNDED','ROUNDED','SOUNDED','POUNDED','WOUNDED',
-  'CLEANER','LEANER','MEANER','CLEARER','DEARER','NEARER','BEARER','HEARER','TEARER','WEARER','CREAMER','DREAMER','STEAMER','STREAMER',
-  'PLAYERS','PRAYERS','FRAYERS','SLAYERS','STAIRS','CHAIRS','FLAIRS','REPAIRS','IMPAIRS',
-  'MORNING','WARNING','EARNING','BURNING','TURNING','CURLING','HURLING','PURRING','WINNING','BINNING','PINNING','SINNING','SPINNING','THINNING',
-  'ACTIONS','NATIONS','RATIONS','MOTIONS','NOTIONS','POTIONS','LOTIONS','OPTIONS','PORTION','CAUTION',
-  'FACTORS','SECTORS','VECTORS','RECTORS','DOCTORS','MENTORS','EDITORS','AUTHORS','CAPTORS','RAPTORS',
-  'BROTHER','ANOTHER','MOTHER','SMOTHER','WEATHER','FEATHER','LEATHER','HEATHER','TOGETHER',
-  'STATION','STATIONS','RATION','ELATION','ORATION','CREATION','LOCATION','VOCATION','ROTATION','NOTATION',
-  'STABLES','CRADLES','PADDLES','SADDLES','FIDDLES','RIDDLES','MIDDLES','PUDDLES','HUDDLES','MUDDLES','CUDDLES',
-  'BATTLES','CATTLES','RATTLES','TATTLES','SETTLES','KETTLES','NETTLES','BOTTLES','SHUTTLE','SCUTTLE',
-  'SWITCHES','STITCHES','SNITCHES','TWITCHES','GLITCHES','PITCHES','DITCHES','HITCHES','WITCHES','RICHES',
-  'PLANETS','MAGNETS','CASKETS','MARKETS','BASKETS','BUCKETS','LUCKETS','DUCKETS',
-  'FLOWERS','SHOWERS','TOWERS','POWERS','LOWERS','ROWERS','SOWERS','MOWERS','BOWERS','TOWERED','POWERED','LOWERED',
-  'HOLDING','FOLDING','MOLDING','BOLDING','SCOLDING','WELDING','HELDING','GILDING','BUILDING','FUNDING','FINDING','MINDING','BINDING','WINDING','GRINDING',
-  'FALLING','CALLING','BALLING','HALLING','MALLING','WALLING','TALLING','SELLING','TELLING','WELLING','YELLING','BELLING','FELLING','SHELLING',
-  'PICKING','KICKING','LICKING','NICKING','TICKING','WICKING','SICKING','ROCKING','LOCKING','DOCKING','HOCKING','MOCKING','SOCKING','SHOCKING',
-  'PASSING','MASSING','GLASSES','CLASSES','GRASSES','BRASSES','PASSION','MISSION','FISSION','SESSION',
-  'FRIENDS','TRENDS','BLENDS','SPENDS','ATTENDS','EXTENDS','INTENDS','DEFENDS','OFFENDS','MENDING','BENDING','LENDING','SENDING','TENDING','WENDING',
-  'CLOSING','DOSING','HOSING','LOSING','NOSING','POSING','ROSING','HOUSING','ROUSING','DOUSING','CHOSING',
-  'CAPTAIN','CURTAIN','CERTAIN','FOUNTAIN','MOUNTAIN',
-  'BALANCE','VALANCE','GALLANT','CHALLENGE','AVERAGE','LEVERAGE','BEVERAGE',
-  'PICTURE','LECTURE','CULTURE','NURTURE','TORTURE','FIXTURE','MIXTURE','TEXTURE','GESTURE','POSTURE','VENTURE','CAPTURE','RAPTURE'
-].map((w) => w.toUpperCase()).filter((w) => w.length === 7);
-
-export const WORD_LENGTH_TIERS: { length: number; label: string; difficulty: string }[] = [
-  { length: 3, label: '3 letters', difficulty: 'Easy' },
-  { length: 4, label: '4 letters', difficulty: 'Classic' },
-  { length: 5, label: '5 letters', difficulty: 'Medium' },
-  { length: 6, label: '6 letters', difficulty: 'Hard' },
-  { length: 7, label: '7 letters', difficulty: 'Expert' },
+export const WORD_LENGTH_TIERS: { length: number; difficulty: string; label: string }[] = [
+  { length: 3, difficulty: 'Easy', label: '3 Letters' },
+  { length: 4, difficulty: 'Classic', label: '4 Letters' },
+  { length: 5, difficulty: 'Medium', label: '5 Letters' },
+  { length: 6, difficulty: 'Hard', label: '6 Letters' },
+  { length: 7, difficulty: 'Expert', label: '7 Letters' },
 ];
 
 const ENGLISH_DEFINITIONS: Record<string, Partial<WordEntry>> = {
@@ -562,19 +114,11 @@ const DICTIONARY_PACKS: Record<LanguageCode, DictionaryPack> = {
       nativeName: 'English',
       dir: 'ltr',
       coverage: 'verified',
-      coverageNote: 'Primary word-ladder dictionary with 3, 4, 5, 6, and 7-letter linked words and curated definitions.',
-      licenseNote: 'Curated WORD SWITCH core lexicon (original compilation).',
+      coverageNote: 'Expanded offline English dictionary (28,351 verified 3–7 letter words across US, UK, CA, and AU spellings) with nouns, verbs, adjectives, adverbs, plurals, and common verb forms.',
+      licenseNote: 'SCOWL English lexicon (permissive BSD-like license) plus curated WORD SWITCH starter definitions.',
       sampleLengths: [3, 4, 5, 6, 7],
     },
-    words: Array.from(
-      new Set([
-        ...ENGLISH_WORDS_3,
-        ...ENGLISH_WORDS_4,
-        ...ENGLISH_WORDS_5,
-        ...ENGLISH_WORDS_6,
-        ...ENGLISH_WORDS_7,
-      ])
-    ).sort(),
+    words: EN_ALL_WORDS,
     definitions: ENGLISH_DEFINITIONS,
   },
   lg: {
@@ -1101,6 +645,20 @@ export function getLanguageMeta(code: LanguageCode): LanguageMeta {
   return LANGUAGE_LIST.find((l) => l.code === code) || LANGUAGE_LIST[0];
 }
 
+const LATIN_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+export function hasInvalidInputCharacters(raw: string, language: LanguageCode): 'spaces' | 'symbols' | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/\s/.test(trimmed)) return 'spaces';
+  if (language === 'ar') {
+    const cleaned = trimmed.replace(/[\u064B-\u065F\u0670\u0640]/g, '');
+    return /^[\u0600-\u06FF]+$/.test(cleaned) ? null : 'symbols';
+  }
+  const stripped = trimmed.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return /^[A-Za-z]+$/.test(stripped) ? null : 'symbols';
+}
+
 export function normalizeWord(raw: string, language: LanguageCode): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';
@@ -1171,10 +729,9 @@ export function validateMove(params: {
   customWords?: string[];
 }): ValidationResult {
   const { currentWord, candidate, usedWords, language, customWords = [] } = params;
-  const normCurrent = normalizeWord(currentWord, language);
-  const normCandidate = normalizeWord(candidate, language);
+  const trimmedCandidate = candidate.trim();
 
-  if (!normCandidate) {
+  if (!trimmedCandidate) {
     return {
       ok: false,
       reasonCode: 'EMPTY',
@@ -1187,6 +744,35 @@ export function validateMove(params: {
     };
   }
 
+  const badInput = hasInvalidInputCharacters(trimmedCandidate, language);
+  if (badInput === 'spaces') {
+    return {
+      ok: false,
+      reasonCode: 'INVALID_CHARS',
+      message: 'Enter a single word without spaces inside.',
+      normalizedWord: '',
+      displayWord: trimmedCandidate.toUpperCase(),
+      changedIndex: -1,
+      fromChar: '',
+      toChar: '',
+    };
+  }
+
+  if (badInput === 'symbols') {
+    return {
+      ok: false,
+      reasonCode: 'INVALID_CHARS',
+      message: 'Use letters only (no numbers or punctuation).',
+      normalizedWord: '',
+      displayWord: trimmedCandidate.toUpperCase(),
+      changedIndex: -1,
+      fromChar: '',
+      toChar: '',
+    };
+  }
+
+  const normCurrent = normalizeWord(currentWord, language);
+  const normCandidate = normalizeWord(trimmedCandidate, language);
   const lenCurrent = toGraphemes(normCurrent).length;
   const lenCandidate = toGraphemes(normCandidate).length;
 
@@ -1194,7 +780,7 @@ export function validateMove(params: {
     return {
       ok: false,
       reasonCode: 'WRONG_LENGTH',
-      message: `Word must be exactly ${lenCurrent} letters long.`,
+      message: `Word must be exactly ${lenCurrent} letters long (you entered ${lenCandidate}).`,
       normalizedWord: normCandidate,
       displayWord: normCandidate,
       changedIndex: -1,
@@ -1208,7 +794,7 @@ export function validateMove(params: {
     return {
       ok: false,
       reasonCode: 'NO_CHANGE',
-      message: 'You must change exactly one letter.',
+      message: `Change exactly one letter from ${normCurrent}.`,
       normalizedWord: normCandidate,
       displayWord: normCandidate,
       changedIndex: -1,
@@ -1221,7 +807,7 @@ export function validateMove(params: {
     return {
       ok: false,
       reasonCode: 'MULTI_CHANGE',
-      message: 'You changed more than one letter.',
+      message: `You changed ${diff.count} letters. Change only one letter from ${normCurrent}.`,
       normalizedWord: normCandidate,
       displayWord: normCandidate,
       changedIndex: -1,
@@ -1235,7 +821,7 @@ export function validateMove(params: {
     return {
       ok: false,
       reasonCode: 'ALREADY_USED',
-      message: 'This word has already been used.',
+      message: `"${normCandidate}" has already been used in this match.`,
       normalizedWord: normCandidate,
       displayWord: normCandidate,
       changedIndex: diff.changedIndex,
@@ -1250,7 +836,10 @@ export function validateMove(params: {
     return {
       ok: false,
       reasonCode: 'INVALID_WORD',
-      message: language === 'en' ? 'Invalid word.' : `This word is not available in the selected language (${langMeta.name}).`,
+      message:
+        language === 'en'
+          ? `"${normCandidate}" is not recognized in the English dictionary.`
+          : `"${normCandidate}" is not in the ${langMeta.name} dictionary.`,
       normalizedWord: normCandidate,
       displayWord: normCandidate,
       changedIndex: diff.changedIndex,
@@ -1276,6 +865,7 @@ export function isValidWord(
   language: LanguageCode,
   customWords: string[] = []
 ): boolean {
+  if (hasInvalidInputCharacters(rawWord, language)) return false;
   const norm = normalizeWord(rawWord, language);
   if (!norm) return false;
   return getWordSet(language, customWords).has(norm);
@@ -1288,12 +878,32 @@ export function findValidNeighbors(
   customWords: string[] = []
 ): string[] {
   const normCurrent = normalizeWord(currentWord, language);
-  const len = toGraphemes(normCurrent).length;
+  if (!normCurrent) return [];
   const usedSet = new Set(usedWords.map((w) => normalizeWord(w, language)));
   usedSet.add(normCurrent);
 
   const candidates = getWordSet(language, customWords);
   const out: string[] = [];
+
+  if (language !== 'ar') {
+    const chars = normCurrent.split('');
+    for (let i = 0; i < chars.length; i++) {
+      const orig = chars[i];
+      for (let j = 0; j < LATIN_ALPHABET.length; j++) {
+        const ch = LATIN_ALPHABET[j];
+        if (ch === orig) continue;
+        chars[i] = ch;
+        const probe = chars.join('');
+        if (!usedSet.has(probe) && candidates.has(probe)) {
+          out.push(probe);
+        }
+      }
+      chars[i] = orig;
+    }
+    return out.sort();
+  }
+
+  const len = toGraphemes(normCurrent).length;
   for (const w of candidates) {
     if (toGraphemes(w).length !== len) continue;
     if (usedSet.has(w)) continue;
@@ -1304,27 +914,41 @@ export function findValidNeighbors(
   return out.sort();
 }
 
+const ENGLISH_STARTERS: Record<number, string[]> = {
+  3: ['CAT','BAT','HAT','DOG','BIG','CUP','PAN','DAY','RUN','SUN','MAP','PEN','BED','TOP','WIN','FUN'],
+  4: ['FOOD','WORD','COLD','GAME','TIME','HAND','READ','MAKE','PLAY','LOVE','HOME','LINE','GOLD','FIRE','STAR','BACK'],
+  5: ['SPADE','LIGHT','HOUSE','STONE','BRAIN','SMILE','SHARE','TRAIN','WATER','SHAPE','SOUND','GRACE','TRACK','PLANE','HEART','PLANT'],
+  6: ['LETTER','BETTER','MATTER','MASTER','FLIGHT','SWITCH','MARKET','BRIGHT','STRONG','SIMPLE','CHANGE','SILVER','PLANET','GARDEN'],
+  7: ['LETTERS','MATTERS','PLAYING','WALKING','SINGING','STRINGS','SPRINGS','CHANGES','PLAYERS','BRIGHTS','FLIGHTS','LIGHTER','TRAINED'],
+};
+
 export function pickStartingWord(language: LanguageCode, wordLength?: number): string {
   const list = getBaseWordList(language);
   const targetLen = wordLength && list.some((w) => toGraphemes(w).length === wordLength)
     ? wordLength
     : getLanguageMeta(language).sampleLengths[0] || 4;
+
+  if (language === 'en') {
+    const wordSet = getWordSet('en');
+    const starters = (ENGLISH_STARTERS[targetLen] || []).filter(
+      (w) => wordSet.has(w) && findValidNeighbors(w, [], 'en').length >= 3
+    );
+    if (starters.length > 0 && Math.random() < 0.7) {
+      return starters[Math.floor(Math.random() * starters.length)];
+    }
+    const lenPool = list.filter((w) => w.length === targetLen);
+    for (let attempt = 0; attempt < 40 && lenPool.length > 0; attempt++) {
+      const candidate = lenPool[Math.floor(Math.random() * lenPool.length)];
+      if (findValidNeighbors(candidate, [], 'en').length >= 3) {
+        return candidate;
+      }
+    }
+    return starters[0] || lenPool[0] || 'GAME';
+  }
+
   const filtered = list.filter((w) => toGraphemes(w).length === targetLen);
   const rich = filtered.filter((w) => findValidNeighbors(w, [], language).length >= 3);
   const pool = rich.length > 0 ? rich : filtered.length > 0 ? filtered : list;
-  const preferredMap: Record<number, string[]> = {
-    3: ['CAT', 'BAT', 'HAT', 'DOG', 'BIG', 'CUP', 'PAN', 'DAY'],
-    4: ['FOOD', 'WORD', 'COLD', 'GAME', 'TIME', 'HAND', 'READ', 'MAKE'],
-    5: ['SPADE', 'LIGHT', 'HOUSE', 'STONE', 'BRAIN', 'SMILE', 'SHARE'],
-    6: ['LETTER', 'BETTER', 'MATTER', 'MASTER', 'FLIGHT', 'SWITCH', 'MARKET'],
-    7: ['LETTERS', 'MATTERS', 'PLAYING', 'WALKING', 'SINGING', 'STRINGS', 'SPRINGS'],
-  };
-  const preferred = language === 'en' && preferredMap[targetLen]
-    ? preferredMap[targetLen].filter((w) => pool.includes(w))
-    : [];
-  if (preferred.length > 0 && Math.random() < 0.5) {
-    return preferred[Math.floor(Math.random() * preferred.length)];
-  }
   return pool[Math.floor(Math.random() * pool.length)] || 'FOOD';
 }
 
@@ -1421,12 +1045,25 @@ export function searchDictionary(
   limitCount = 40
 ): WordEntry[] {
   const normQuery = normalizeWord(query, language);
-  const all = Array.from(getWordSet(language, Object.keys(customDefs)));
-  const filtered = normQuery
-    ? all.filter((w) => w.includes(normQuery))
-    : Object.keys(DICTIONARY_PACKS[language]?.definitions || {});
-
-  const result = (filtered.length > 0 ? filtered : all).slice(0, limitCount);
+  if (!normQuery) {
+    const defKeys = Object.keys(DICTIONARY_PACKS[language]?.definitions || {});
+    const seed = defKeys.length > 0 ? defKeys : getBaseWordList(language);
+    return seed.slice(0, limitCount).map((w) => getWordEntry(w, language, customDefs));
+  }
+  const all = getWordSet(language, Object.keys(customDefs));
+  const exact: string[] = [];
+  const startsWith: string[] = [];
+  const contains: string[] = [];
+  for (const w of all) {
+    if (w === normQuery) exact.push(w);
+    else if (w.startsWith(normQuery)) {
+      if (startsWith.length < limitCount) startsWith.push(w);
+    } else if (w.includes(normQuery)) {
+      if (contains.length < limitCount) contains.push(w);
+    }
+    if (exact.length + startsWith.length >= limitCount) break;
+  }
+  const result = [...exact, ...startsWith, ...contains].slice(0, limitCount);
   return result.map((w) => getWordEntry(w, language, customDefs));
 }
 

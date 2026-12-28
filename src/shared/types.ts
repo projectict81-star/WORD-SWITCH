@@ -66,6 +66,7 @@ export interface ValidationResult {
   reasonCode:
     | 'OK'
     | 'EMPTY'
+    | 'INVALID_CHARS'
     | 'WRONG_LENGTH'
     | 'NO_CHANGE'
     | 'MULTI_CHANGE'

@@ -322,17 +322,17 @@ export function EmojiReactionSystem({
       {isOnlineMatch && (
         <div
           ref={panelRef}
-          className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-40 flex flex-col items-end gap-2.5"
+          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-6 right-3 sm:right-6 z-40 flex flex-col items-end gap-2.5"
         >
           {rateNotice && (
-            <div className="px-3 py-1.5 rounded-xl ws-surface border shadow-lg text-xs font-medium backdrop-blur-md ws-anim-fade">
+            <div className="px-3 py-1.5 rounded-xl ws-surface border shadow-lg text-xs font-medium backdrop-blur-md ws-anim-fade max-w-[calc(100vw-1.5rem)]">
               {rateNotice}
             </div>
           )}
 
           {panelOpen && (
             <div
-              className="ws-reaction-panel w-[272px] sm:w-[296px] rounded-2xl border border-[var(--ws-border)] bg-[var(--ws-surface)]/92 backdrop-blur-xl shadow-2xl p-3 space-y-2.5"
+              className="ws-reaction-panel w-[272px] sm:w-[296px] max-w-[calc(100vw-1.5rem)] rounded-2xl border border-[var(--ws-border)] bg-[var(--ws-surface)]/92 backdrop-blur-xl shadow-2xl p-3 space-y-2.5"
               role="dialog"
               aria-label="Emoji reactions"
             >

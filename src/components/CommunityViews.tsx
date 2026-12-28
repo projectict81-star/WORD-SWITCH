@@ -284,7 +284,7 @@ export function LeaderboardsView({
       ) : (
         <div className="ws-surface border rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[520px] text-sm">
               <thead>
                 <tr className="text-left text-xs ws-muted border-b border-[var(--ws-border-subtle)]">
                   <th className="py-3 px-4">#</th>
@@ -420,27 +420,33 @@ export function FriendsView({
       {incoming.length > 0 && (
         <div className="ws-surface border rounded-2xl p-5 space-y-3">
           <h3 className="text-sm font-display font-semibold">Incoming Requests ({incoming.length})</h3>
-          {incoming.map((r) => (
-            <div key={r.id} className="ws-surface-2 rounded-xl p-3 flex items-center justify-between gap-3">
-              <span className="text-sm font-medium">{r.fromUsername}</span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onRespondRequest(r.id, 'accepted')}
-                  className="px-3 py-1.5 rounded-lg ws-accent-bg text-xs font-semibold flex items-center gap-1 cursor-pointer"
-                >
-                  <Check className="w-3.5 h-3.5" /> Accept
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onRespondRequest(r.id, 'rejected')}
-                  className="px-3 py-1.5 rounded-lg ws-surface border text-xs ws-muted flex items-center gap-1 cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" /> Decline
-                </button>
+          {incoming.map((r) => {
+            const sender = allProfiles.find((p) => p.uid === r.fromUid);
+            return (
+              <div key={r.id} className="ws-surface-2 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Avatar avatarId={sender?.avatarId || 'obsidian-w'} name={r.fromUsername} size={32} />
+                  <span className="text-sm font-medium truncate">{r.fromUsername}</span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onRespondRequest(r.id, 'accepted')}
+                    className="px-3 py-1.5 rounded-lg ws-accent-bg text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Check className="w-3.5 h-3.5" /> Accept
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onRespondRequest(r.id, 'rejected')}
+                    className="px-3 py-1.5 rounded-lg ws-surface border text-xs ws-muted flex items-center gap-1 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" /> Decline
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

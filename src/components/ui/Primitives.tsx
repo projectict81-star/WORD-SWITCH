@@ -1,8 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { getAvatarOption } from '../../lib/themes.ts';
 import type { BoardStyle, ButtonStyle } from '../../shared/types.ts';
 import { toGraphemes } from '../../shared/wordEngine.ts';
 import { AlertTriangle, X } from 'lucide-react';
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0] || ''}${parts[1][0] || ''}`.toUpperCase();
+  }
+  return (parts[0]?.slice(0, 2) || 'WS').toUpperCase();
+}
 
 export function Avatar({
   avatarId,
@@ -17,7 +25,12 @@ export function Avatar({
 }) {
   const [imgFailed, setImgFailed] = useState(false);
   const opt = getAvatarOption(avatarId);
-  const initials = (opt.initials || name.slice(0, 2) || 'WS').toUpperCase();
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [avatarId, opt.image]);
+
+  const initials = (opt.initials || getInitials(name)).toUpperCase();
 
   return (
     <div
@@ -28,9 +41,12 @@ export function Avatar({
         <img
           src={opt.image}
           alt={`${name} avatar`}
+          width={size}
+          height={size}
+          decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}
-          className="w-full h-full object-cover"
+          className="w-full h-full object-cover object-center block"
         />
       ) : (
         <span style={{ fontSize: Math.max(11, Math.round(size * 0.36)) }}>{initials}</span>
@@ -57,28 +73,28 @@ export function WordTiles({
   const dims =
     size === 'xl'
       ? count >= 7
-        ? 'w-10 h-12 sm:w-14 sm:h-16 text-xl sm:text-3xl'
+        ? 'w-9 h-11 sm:w-14 sm:h-16 text-lg sm:text-3xl'
         : count === 6
-          ? 'w-11 h-13 sm:w-16 sm:h-18 text-2xl sm:text-4xl'
+          ? 'w-10 h-12 sm:w-16 sm:h-18 text-xl sm:text-4xl'
           : count === 5
-            ? 'w-12 h-14 sm:w-18 sm:h-20 text-2xl sm:text-4xl'
-            : 'w-14 h-16 sm:w-20 sm:h-24 text-3xl sm:text-5xl'
+            ? 'w-11 h-13 sm:w-18 sm:h-20 text-2xl sm:text-4xl'
+            : 'w-12 h-14 sm:w-20 sm:h-24 text-2xl sm:text-5xl'
       : size === 'lg'
         ? count >= 7
-          ? 'w-9 h-11 sm:w-12 sm:h-14 text-lg sm:text-2xl'
+          ? 'w-8 h-10 sm:w-12 sm:h-14 text-base sm:text-2xl'
           : count >= 6
-            ? 'w-10 h-12 sm:w-13 sm:h-15 text-xl sm:text-3xl'
-            : 'w-12 h-14 sm:w-16 sm:h-18 text-2xl sm:text-4xl'
+            ? 'w-9 h-11 sm:w-13 sm:h-15 text-lg sm:text-3xl'
+            : 'w-11 h-13 sm:w-16 sm:h-18 text-xl sm:text-4xl'
         : size === 'md'
           ? count >= 7
             ? 'w-7 h-8 sm:w-8 sm:h-9 text-sm sm:text-base'
-            : 'w-9 h-10 text-lg'
+            : 'w-8 h-9 sm:w-9 sm:h-10 text-base sm:text-lg'
           : 'w-7 h-8 text-sm';
 
-  const gapClass = count >= 7 ? 'gap-1.5 sm:gap-2' : 'gap-2 sm:gap-2.5';
+  const gapClass = count >= 7 ? 'gap-1 sm:gap-2' : 'gap-1.5 sm:gap-2.5';
 
   return (
-    <div className={`flex items-center justify-center ${gapClass} flex-nowrap`} dir={dir}>
+    <div className={`flex items-center justify-center ${gapClass} flex-nowrap max-w-full overflow-x-auto py-0.5`} dir={dir}>
       {letters.map((ch, idx) => {
         const isChanged = idx === highlightIndex;
         const baseStyle =

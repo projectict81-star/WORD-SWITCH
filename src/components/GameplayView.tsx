@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
-  BookOpen,
   CheckCircle2,
   Flag,
   HelpCircle,
@@ -20,9 +19,9 @@ import type {
   ButtonStyle,
   WordEntry,
 } from '../shared/types.ts';
-import { findValidNeighbors, getLanguageMeta, getWordEntry, toGraphemes } from '../shared/wordEngine.ts';
+import { findValidNeighbors, getLanguageMeta, toGraphemes } from '../shared/wordEngine.ts';
 import { getUiStrings } from '../lib/i18n.ts';
-import { Avatar, getButtonRadiusClass, Modal, WordTiles } from './ui/Primitives.tsx';
+import { Avatar, getButtonRadiusClass, WordTiles } from './ui/Primitives.tsx';
 import { EmojiReactionSystem } from './EmojiReactions.tsx';
 
 interface GameplayViewProps {
@@ -41,7 +40,6 @@ interface GameplayViewProps {
   onGiveUpChallenge: () => void;
   onResign: () => void;
   onUseHint: (hintWord: string) => void;
-  onSaveWord: (entry: WordEntry) => void;
   onExit: () => void;
   onRematch: () => void;
   customDefs?: Record<string, Partial<WordEntry>>;
@@ -63,7 +61,6 @@ export function GameplayView({
   onGiveUpChallenge,
   onResign,
   onUseHint,
-  onSaveWord,
   onExit,
   onRematch,
   customDefs = {},
@@ -72,7 +69,6 @@ export function GameplayView({
   const langMeta = getLanguageMeta(session.language);
   const [input, setInput] = useState('');
   const [hintText, setHintText] = useState<string | null>(null);
-  const [inspectedWord, setInspectedWord] = useState<WordEntry | null>(null);
   const [remainingSec, setRemainingSec] = useState<number | null>(session.timerSeconds);
   const [shake, setShake] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -153,10 +149,10 @@ export function GameplayView({
   const expectedLen = toGraphemes(session.currentWord).length;
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div className="max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6">
       {/* Compact Game Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[var(--ws-border-subtle)]">
-        <div className="flex items-center gap-3 text-sm ws-muted">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 pb-3 sm:pb-4 border-b border-[var(--ws-border-subtle)]">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm ws-muted min-w-0">
           <span className="font-semibold text-[var(--ws-text)] capitalize">{session.mode} Match</span>
           <span aria-hidden="true">·</span>
           <span>{langMeta.name}</span>
@@ -172,25 +168,25 @@ export function GameplayView({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {isOnline && (
-            <span className="inline-flex items-center gap-1.5 text-xs ws-muted px-2">
+            <span className="inline-flex items-center gap-1 text-xs ws-muted px-1.5">
               {connectionStatus === 'connected' ? (
                 <>
                   <Wifi className="w-3.5 h-3.5 ws-accent-text" />
-                  <span>Connected</span>
+                  <span className="hidden sm:inline">Connected</span>
                 </>
               ) : (
                 <>
                   <WifiOff className="w-3.5 h-3.5 text-[var(--ws-warning)]" />
-                  <span>{connectionStatus === 'connecting' ? 'Reconnecting' : 'Offline'}</span>
+                  <span className="hidden sm:inline">{connectionStatus === 'connecting' ? 'Reconnecting' : 'Offline'}</span>
                 </>
               )}
             </span>
           )}
           {remainingSec !== null && session.status !== 'finished' && (
             <span
-              className={`font-mono-num text-sm font-semibold px-3 py-1.5 rounded-lg ws-surface-2 ${
+              className={`font-mono-num text-xs sm:text-sm font-semibold px-2.5 sm:px-3 py-1.5 rounded-lg ws-surface-2 ${
                 remainingSec <= 10 ? 'text-[var(--ws-danger)]' : 'text-[var(--ws-text)]'
               }`}
             >
@@ -201,14 +197,14 @@ export function GameplayView({
             type="button"
             onClick={onToggleSound}
             aria-label={soundEnabled ? 'Mute sound' : 'Unmute sound'}
-            className={`w-10 h-10 ${btnRadius} ws-surface border flex items-center justify-center ws-muted hover:text-[var(--ws-text)] cursor-pointer`}
+            className={`w-9 h-9 sm:w-10 sm:h-10 ${btnRadius} ws-surface border flex items-center justify-center ws-muted hover:text-[var(--ws-text)] cursor-pointer`}
           >
             {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
           </button>
           <button
             type="button"
             onClick={onResign}
-            className={`px-3.5 h-10 ${btnRadius} ws-surface border text-xs font-medium ws-muted hover:text-[var(--ws-danger)] flex items-center gap-1.5 cursor-pointer whitespace-nowrap`}
+            className={`px-3 sm:px-3.5 h-9 sm:h-10 ${btnRadius} ws-surface border text-xs font-medium ws-muted hover:text-[var(--ws-danger)] flex items-center gap-1.5 cursor-pointer whitespace-nowrap`}
           >
             <Flag className="w-3.5 h-3.5" />
             <span>{session.status === 'finished' ? 'Exit' : strings.resign}</span>
@@ -218,32 +214,32 @@ export function GameplayView({
 
       {/* Reconnection Banner */}
       {isOnline && connectionStatus !== 'connected' && (
-        <div className="ws-surface border border-[var(--ws-warning)] rounded-xl p-3 text-sm flex items-center gap-2.5 text-[var(--ws-warning)]">
+        <div className="ws-surface border border-[var(--ws-warning)] rounded-xl p-3 text-xs sm:text-sm flex items-center gap-2.5 text-[var(--ws-warning)]">
           <WifiOff className="w-4 h-4 shrink-0" />
           <span>Connection interrupted. Your match state is preserved and we are attempting to reconnect automatically.</span>
         </div>
       )}
 
       {/* Main Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
         {/* Arena */}
-        <div className="lg:col-span-8 space-y-6">
+        <div className="lg:col-span-8 space-y-4 sm:space-y-6 min-w-0">
           {/* Player Turn Bar */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-2 sm:gap-3">
             {session.players.map((p, idx) => {
               const active = session.status === 'playing' && session.currentPlayerIndex === idx;
               const isChallengeTarget = isChallengeActive && session.challenge?.responderId === p.id;
               return (
                 <div
                   key={p.id}
-                  className={`p-3.5 rounded-2xl border flex items-center gap-3 transition-colors ${
+                  className={`p-2.5 sm:p-3.5 rounded-2xl border flex items-center gap-2 sm:gap-3 min-w-0 transition-colors ${
                     active || isChallengeTarget ? 'ws-surface-2 border-[var(--ws-accent)]' : 'ws-surface opacity-75'
                   }`}
                 >
-                  <Avatar avatarId={p.avatarId} name={p.name} size={40} />
+                  <Avatar avatarId={p.avatarId} name={p.name} size={36} className="sm:w-10 sm:h-10" />
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-semibold truncate">{p.name}</div>
-                    <div className="text-xs ws-muted font-mono-num">
+                    <div className="text-xs sm:text-sm font-semibold truncate">{p.name}</div>
+                    <div className="text-[11px] sm:text-xs ws-muted font-mono-num truncate">
                       {isChallengeTarget
                         ? 'Must prove word'
                         : active
@@ -261,7 +257,7 @@ export function GameplayView({
           </div>
 
           {/* Center Word Board */}
-          <div className={`ws-surface border rounded-3xl p-6 sm:p-10 text-center space-y-6 ${shake ? 'ws-anim-shake' : ''}`}>
+          <div className={`ws-surface border rounded-2xl sm:rounded-3xl p-4 sm:p-10 text-center space-y-5 sm:space-y-6 ${shake ? 'ws-anim-shake' : ''}`}>
             <div className="space-y-1">
               <div className="text-xs ws-muted">
                 {isChallengeActive ? strings.stuckChallengeTitle : strings.currentWord}
@@ -269,7 +265,7 @@ export function GameplayView({
                 {session.usedWords.length} {session.usedWords.length === 1 ? 'word' : 'words'} used
               </div>
               {lastMove && (
-                <div className="text-xs ws-accent-text font-mono-num">
+                <div className="text-xs ws-accent-text font-mono-num break-words">
                   {lastMove.playerName}: {lastMove.previousWord} → {lastMove.word} ({lastMove.fromChar}→{lastMove.toChar})
                 </div>
               )}
@@ -285,9 +281,9 @@ export function GameplayView({
 
             {/* Challenge Banner */}
             {isChallengeActive && session.challenge && (
-              <div className="ws-surface-2 border border-[var(--ws-warning)] rounded-2xl p-4 space-y-2 text-sm">
+              <div className="ws-surface-2 border border-[var(--ws-warning)] rounded-2xl p-3.5 sm:p-4 space-y-2 text-sm">
                 <div className="flex items-center justify-center gap-2 font-semibold text-[var(--ws-warning)]">
-                  <ShieldAlert className="w-4 h-4" />
+                  <ShieldAlert className="w-4 h-4 shrink-0" />
                   <span>{session.challenge.declaredByName} declared: I’M STUCK</span>
                 </div>
                 <p className="ws-muted text-xs max-w-md mx-auto">
@@ -317,10 +313,13 @@ export function GameplayView({
                         ? `Prove a ${expectedLen}-letter word`
                         : `${strings.enterWordPlaceholder} (${expectedLen} letters)`
                     }
-                    maxLength={expectedLen + 2}
+                    maxLength={expectedLen + 8}
                     autoComplete="off"
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    enterKeyHint="send"
                     spellCheck={false}
-                    className={`flex-1 h-12 px-4 ${btnRadius} ws-surface-2 border border-[var(--ws-border-subtle)] text-center font-display text-lg font-semibold tracking-wider placeholder:text-sm placeholder:font-normal placeholder:tracking-normal placeholder:text-[var(--ws-muted)] focus:border-[var(--ws-accent)] focus:outline-none disabled:opacity-50`}
+                    className={`flex-1 min-w-0 h-12 px-3 sm:px-4 ${btnRadius} ws-surface-2 border border-[var(--ws-border-subtle)] text-center font-display text-base sm:text-lg font-semibold tracking-wider placeholder:text-xs sm:placeholder:text-sm placeholder:font-normal placeholder:tracking-normal placeholder:text-[var(--ws-muted)] focus:border-[var(--ws-accent)] focus:outline-none disabled:opacity-50`}
                   />
                   <button
                     type="submit"
@@ -329,7 +328,7 @@ export function GameplayView({
                       (isOnline && !isLocalTurn && !isChallengeActive) ||
                       (isChallengeActive && !isChallengeResponder)
                     }
-                    className={`h-12 px-6 ${btnRadius} ws-accent-bg font-semibold text-sm flex items-center gap-2 cursor-pointer disabled:opacity-40 whitespace-nowrap shrink-0`}
+                    className={`h-12 px-4 sm:px-6 ${btnRadius} ws-accent-bg font-semibold text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 cursor-pointer disabled:opacity-40 whitespace-nowrap shrink-0`}
                   >
                     <Send className="w-4 h-4" />
                     <span>{isChallengeActive ? strings.proveWord : strings.submitWord}</span>
@@ -340,7 +339,7 @@ export function GameplayView({
                 {feedback && (
                   <div
                     role="status"
-                    className={`text-sm flex items-center justify-center gap-2 ${
+                    className={`text-xs sm:text-sm flex items-center justify-center gap-2 ${
                       feedback.tone === 'success'
                         ? 'ws-accent-text'
                         : feedback.tone === 'error'
@@ -355,19 +354,19 @@ export function GameplayView({
                     ) : (
                       <HelpCircle className="w-4 h-4 shrink-0" />
                     )}
-                    <span>{feedback.message}</span>
+                    <span className="break-words">{feedback.message}</span>
                   </div>
                 )}
 
                 {hintText && (
                   <div className="text-xs ws-surface-2 border rounded-xl p-3 text-left flex items-start gap-2">
                     <Lightbulb className="w-4 h-4 ws-accent-text shrink-0 mt-0.5" />
-                    <span>{hintText}</span>
+                    <span className="break-words">{hintText}</span>
                   </div>
                 )}
 
                 {/* Action Strip */}
-                <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1 sm:pt-2">
                   {!isChallengeActive ? (
                     <>
                       <button
@@ -389,14 +388,6 @@ export function GameplayView({
                           <span>{strings.hint}</span>
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => setInspectedWord(getWordEntry(session.currentWord, session.language, customDefs))}
-                        className={`px-4 h-10 ${btnRadius} ws-surface-2 border text-xs font-medium ws-muted hover:text-[var(--ws-text)] flex items-center gap-1.5 cursor-pointer whitespace-nowrap`}
-                      >
-                        <BookOpen className="w-3.5 h-3.5" />
-                        <span>Define</span>
-                      </button>
                     </>
                   ) : (
                     isChallengeResponder && (
@@ -414,16 +405,16 @@ export function GameplayView({
             )}
 
             {session.status === 'finished' && (
-              <div className="ws-surface-2 border rounded-2xl p-6 space-y-4">
-                <div className="text-2xl font-display font-bold">
+              <div className="ws-surface-2 border rounded-2xl p-5 sm:p-6 space-y-4">
+                <div className="text-xl sm:text-2xl font-display font-bold">
                   {session.resultType === 'draw'
                     ? 'Match Draw'
                     : session.winnerName
                       ? `${session.winnerName} Wins`
                       : 'Match Ended'}
                 </div>
-                <p className="text-sm ws-muted max-w-md mx-auto">{session.endReason}</p>
-                <div className="flex flex-wrap justify-center gap-3">
+                <p className="text-xs sm:text-sm ws-muted max-w-md mx-auto">{session.endReason}</p>
+                <div className="flex flex-wrap justify-center gap-2.5 sm:gap-3">
                   <button
                     type="button"
                     onClick={onRematch}
@@ -445,37 +436,31 @@ export function GameplayView({
           </div>
         </div>
 
-        {/* Word History & Quick Defs */}
-        <aside className="lg:col-span-4 ws-surface border rounded-2xl p-5 space-y-4">
+        {/* Word History */}
+        <aside className="lg:col-span-4 ws-surface border rounded-2xl p-4 sm:p-5 space-y-3 sm:space-y-4 min-w-0">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-display font-semibold">{strings.wordHistory}</h3>
             <span className="text-xs ws-muted font-mono-num">{session.usedWords.length} total</span>
           </div>
 
-          <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
-            <button
-              type="button"
-              onClick={() => setInspectedWord(getWordEntry(session.startingWord, session.language, customDefs))}
-              className="w-full text-left px-3 py-2 rounded-lg ws-surface-2 flex items-center justify-between text-sm hover:opacity-90 cursor-pointer"
-            >
+          <div className="space-y-2 max-h-[260px] lg:max-h-[380px] overflow-y-auto pr-1">
+            <div className="w-full px-3 py-2 rounded-lg ws-surface-2 flex items-center justify-between text-sm">
               <span className="font-mono-num font-semibold">{session.startingWord}</span>
               <span className="text-xs ws-muted">Start</span>
-            </button>
+            </div>
 
             {session.moves.map((m, i) => (
-              <button
+              <div
                 key={m.id}
-                type="button"
-                onClick={() => setInspectedWord(getWordEntry(m.word, session.language, customDefs))}
-                className="w-full text-left px-3 py-2 rounded-lg ws-surface-2 flex items-center justify-between text-sm hover:opacity-90 cursor-pointer"
+                className="w-full px-3 py-2 rounded-lg ws-surface-2 flex items-center justify-between gap-2 text-sm"
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-xs ws-muted font-mono-num">{i + 1}.</span>
+                  <span className="text-xs ws-muted font-mono-num shrink-0">{i + 1}.</span>
                   <span className="font-mono-num font-semibold">{m.word}</span>
-                  {m.isProof && <span className="text-xs ws-accent-text">Proof</span>}
+                  {m.isProof && <span className="text-xs ws-accent-text shrink-0">Proof</span>}
                 </div>
                 <span className="text-xs ws-muted truncate max-w-[110px]">{m.playerName}</span>
-              </button>
+              </div>
             ))}
           </div>
 
@@ -484,7 +469,7 @@ export function GameplayView({
               <div className="text-xs font-semibold ws-muted">Review Mistakes ({session.mistakes.length})</div>
               <div className="space-y-1.5 max-h-32 overflow-y-auto">
                 {session.mistakes.map((mk, idx) => (
-                  <div key={idx} className="text-xs ws-muted">
+                  <div key={idx} className="text-xs ws-muted break-words">
                     <span className="text-[var(--ws-danger)] font-mono-num">{mk.attempted}</span> · {mk.reason}
                   </div>
                 ))}
@@ -493,53 +478,6 @@ export function GameplayView({
           )}
         </aside>
       </div>
-
-      {/* Word Definition Modal */}
-      <Modal
-        open={Boolean(inspectedWord)}
-        onClose={() => setInspectedWord(null)}
-        title={inspectedWord ? `${inspectedWord.word} · ${getLanguageMeta(inspectedWord.language).name}` : 'Definition'}
-      >
-        {inspectedWord && (
-          <div className="space-y-4">
-            <div className="flex items-center gap-2 text-xs ws-muted">
-              <span>{inspectedWord.partOfSpeech}</span>
-              {inspectedWord.pronunciation && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono-num">{inspectedWord.pronunciation}</span>
-                </>
-              )}
-            </div>
-            <p className="text-sm leading-relaxed">{inspectedWord.definition}</p>
-            {inspectedWord.example && (
-              <p className="text-sm ws-muted italic">“{inspectedWord.example}”</p>
-            )}
-            {inspectedWord.related.length > 0 && (
-              <div className="space-y-1.5">
-                <div className="text-xs ws-muted">One-letter switches</div>
-                <div className="flex flex-wrap gap-2">
-                  {inspectedWord.related.map((rw) => (
-                    <span key={rw} className="font-mono-num text-xs px-2.5 py-1 rounded-md ws-surface-2">
-                      {rw}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                onSaveWord(inspectedWord);
-                setInspectedWord(null);
-              }}
-              className={`w-full py-2.5 ${btnRadius} ws-accent-bg text-sm font-semibold cursor-pointer`}
-            >
-              Save to Vocabulary Collection
-            </button>
-          </div>
-        )}
-      </Modal>
 
       <EmojiReactionSystem
         roomCode={session.roomCode}

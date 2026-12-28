@@ -24,8 +24,10 @@
     background-color: var(--ws-bg);
     color: var(--ws-text);
     font-family: var(--ws-font-body);
+    overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
   }
 
   h1, h2, h3, .font-display {
@@ -39,6 +41,15 @@
 
   button, a, input, select, textarea {
     outline-color: var(--ws-accent-bright);
+  }
+
+  button, a {
+    touch-action: manipulation;
+  }
+
+  select, option {
+    background-color: var(--ws-surface-2);
+    color: var(--ws-text);
   }
 }
 

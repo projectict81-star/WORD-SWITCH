@@ -4,6 +4,7 @@ import {
   Bookmark,
   BookOpen,
   Check,
+  Lock,
   LogOut,
   Moon,
   Palette,
@@ -29,8 +30,146 @@ import type {
 } from '../shared/types.ts';
 import { LANGUAGE_LIST, searchDictionary } from '../shared/wordEngine.ts';
 import { ACHIEVEMENTS, xpForLevel } from '../lib/achievements.ts';
-import { AVATAR_OPTIONS, THEMES } from '../lib/themes.ts';
+import {
+  AVATAR_OPTIONS,
+  AVATAR_TIERS,
+  getAvatarOption,
+  getNextAvatarTier,
+  THEMES,
+} from '../lib/themes.ts';
 import { Avatar, getButtonRadiusClass } from './ui/Primitives.tsx';
+
+function AvatarPicker({
+  avatarId,
+  xp,
+  onSelect,
+}: {
+  avatarId: string;
+  xp: number;
+  onSelect: (id: string) => void;
+}) {
+  const [lockedHint, setLockedHint] = useState<string | null>(null);
+  const safeXp = Math.max(0, Math.round(xp || 0));
+  const nextTier = getNextAvatarTier(safeXp);
+  const unlockedCount = AVATAR_OPTIONS.filter((a) => safeXp >= a.minXp).length;
+  const pct = nextTier ? Math.min(100, Math.round((safeXp / nextTier.minXp) * 100)) : 100;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-base font-display font-semibold">Player Avatar</h3>
+          <p className="text-xs ws-muted font-mono-num">
+            {safeXp.toLocaleString()} XP · {unlockedCount}/{AVATAR_OPTIONS.length} unlocked
+          </p>
+        </div>
+        {nextTier ? (
+          <span className="text-[11px] font-mono-num ws-muted">
+            Next unlock: {nextTier.label} ({(nextTier.minXp - safeXp).toLocaleString()} XP left)
+          </span>
+        ) : (
+          <span className="text-[11px] font-semibold ws-accent-text">All avatars unlocked</span>
+        )}
+      </div>
+
+      <div className="h-1.5 rounded-full ws-surface-2 overflow-hidden">
+        <div
+          className="h-full rounded-full transition-all duration-300"
+          style={{ width: `${pct}%`, backgroundColor: 'var(--ws-accent)' }}
+        />
+      </div>
+
+      {lockedHint && (
+        <div className="text-xs px-3 py-2 rounded-lg ws-surface-2 border border-[var(--ws-border)] flex items-center gap-2">
+          <Lock className="w-3.5 h-3.5 shrink-0 ws-accent-text" />
+          <span>{lockedHint}</span>
+        </div>
+      )}
+
+      <div className="space-y-4">
+        {AVATAR_TIERS.map((tier) => {
+          const items = AVATAR_OPTIONS.filter((a) => a.tier === tier.id);
+          if (items.length === 0) return null;
+          const tierUnlocked = safeXp >= tier.minXp;
+          return (
+            <div key={tier.id} className="space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold flex items-center gap-1.5">
+                  {!tierUnlocked && <Lock className="w-3 h-3 ws-muted" />}
+                  {tier.label}
+                </span>
+                <span className={`font-mono-num ${tierUnlocked ? 'ws-accent-text' : 'ws-muted'}`}>
+                  {tier.minXp === 0 ? 'Free' : `${tier.minXp.toLocaleString()} XP`}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2.5">
+                {items.map((av) => {
+                  const unlocked = safeXp >= av.minXp;
+                  const selected = avatarId === av.id;
+                  return (
+                    <button
+                      key={av.id}
+                      type="button"
+                      onClick={() => {
+                        if (!unlocked) {
+                          const needed = av.minXp - safeXp;
+                          setLockedHint(
+                            `${av.label} unlocks at ${av.minXp.toLocaleString()} XP. Earn ${needed.toLocaleString()} more XP to use it.`
+                          );
+                          return;
+                        }
+                        setLockedHint(null);
+                        onSelect(av.id);
+                      }}
+                      className={`group relative flex flex-col items-center gap-1 p-1.5 rounded-xl border transition-all cursor-pointer ${
+                        selected
+                          ? 'border-[var(--ws-accent)] ws-surface-2'
+                          : unlocked
+                            ? 'border-transparent hover:border-[var(--ws-border)]'
+                            : 'border-transparent opacity-75 hover:opacity-100'
+                      }`}
+                      title={
+                        unlocked
+                          ? av.label
+                          : `${av.label} — unlocks at ${av.minXp.toLocaleString()} XP`
+                      }
+                    >
+                      <div className="relative rounded-full">
+                        <div className={unlocked ? '' : 'grayscale-[45%] opacity-60'}>
+                          <Avatar avatarId={av.id} name={av.label} size={50} />
+                        </div>
+                        {!unlocked && (
+                          <span className="absolute inset-0 rounded-full bg-black/45 flex items-center justify-center">
+                            <Lock className="w-4 h-4 text-white drop-shadow" />
+                          </span>
+                        )}
+                        {selected && unlocked && (
+                          <span
+                            className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center ring-2 ring-[var(--ws-surface)]"
+                            style={{ backgroundColor: 'var(--ws-accent)', color: 'var(--ws-accent-fg)' }}
+                          >
+                            <Check className="w-2.5 h-2.5 stroke-[3]" />
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[10px] leading-tight ws-muted max-w-[58px] truncate text-center">
+                        {av.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <p className="text-[11px] ws-muted">
+        Selected: <span className="font-semibold text-[var(--ws-text)]">{getAvatarOption(avatarId).label}</span>. Play matches, practice vs bots, and daily challenges to earn XP.
+      </p>
+    </div>
+  );
+}
 
 export function DictionaryView({
   defaultLang,
@@ -399,6 +538,7 @@ export function ThemesView({
   activeTheme,
   prefs,
   avatarId,
+  xp = 0,
   isLightMode,
   onToggleLightDark,
   onApplyTheme,
@@ -408,6 +548,7 @@ export function ThemesView({
   activeTheme: ThemeId;
   prefs: UserPreferences;
   avatarId: string;
+  xp?: number;
   isLightMode: boolean;
   onToggleLightDark: () => void;
   onApplyTheme: (id: ThemeId) => void;
@@ -476,27 +617,12 @@ export function ThemesView({
       </div>
 
       {/* Avatars & Controls */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="ws-surface border rounded-2xl p-6 space-y-4">
-          <h3 className="text-base font-display font-semibold">Player Avatar</h3>
-          <div className="flex flex-wrap gap-3">
-            {AVATAR_OPTIONS.map((av) => (
-              <button
-                key={av.id}
-                type="button"
-                onClick={() => onChangeAvatar(av.id)}
-                className={`p-1 rounded-full border-2 cursor-pointer ${
-                  avatarId === av.id ? 'border-[var(--ws-accent)]' : 'border-transparent'
-                }`}
-                title={av.label}
-              >
-                <Avatar avatarId={av.id} name={av.label} size={48} />
-              </button>
-            ))}
-          </div>
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+        <div className="lg:col-span-3 ws-surface border rounded-2xl p-5 sm:p-6">
+          <AvatarPicker avatarId={avatarId} xp={xp} onSelect={onChangeAvatar} />
         </div>
 
-        <div className="ws-surface border rounded-2xl p-6 space-y-4">
+        <div className="lg:col-span-2 ws-surface border rounded-2xl p-5 sm:p-6 space-y-4">
           <h3 className="text-base font-display font-semibold">Board & Button Style</h3>
           <div className="space-y-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -808,7 +934,7 @@ export function ProfileSettingsView({
           <div className="min-w-0">
             <h2 className="text-xl font-display font-bold truncate">{profile.username}</h2>
             <p className="text-xs ws-muted font-mono-num break-words">
-              Rating {profile.rating} · Level {profile.level} · {isSignedIn ? userEmail : 'Guest account'}
+              Rating {profile.rating} · Level {profile.level} · {(profile.xp || 0).toLocaleString()} XP · {isSignedIn ? userEmail : 'Guest account'}
             </p>
           </div>
         </div>
@@ -882,6 +1008,15 @@ export function ProfileSettingsView({
         >
           Save Profile
         </button>
+      </div>
+
+      {/* Player Avatars */}
+      <div className="ws-surface border rounded-2xl p-5 sm:p-6">
+        <AvatarPicker
+          avatarId={profile.avatarId}
+          xp={profile.xp || 0}
+          onSelect={(id) => onUpdateProfile({ avatarId: id })}
+        />
       </div>
 
       {/* Match History */}

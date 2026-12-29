@@ -34,8 +34,15 @@ export function Avatar({
 
   return (
     <div
-      style={{ width: size, height: size, backgroundColor: opt.bg || 'var(--ws-surface-2)', color: opt.text || 'var(--ws-accent-bright)' }}
-      className={`rounded-full overflow-hidden shrink-0 border ws-accent-border flex items-center justify-center font-display font-bold select-none ${className}`}
+      style={{
+        width: size,
+        height: size,
+        backgroundColor: opt.hasOwnRing ? '#070a09' : opt.bg || 'var(--ws-surface-2)',
+        color: opt.text || 'var(--ws-accent-bright)',
+      }}
+      className={`rounded-full overflow-hidden shrink-0 ${
+        opt.hasOwnRing && opt.image && !imgFailed ? 'ring-1 ring-black/40' : 'border ws-accent-border'
+      } flex items-center justify-center font-display font-bold select-none ${className}`}
     >
       {opt.image && !imgFailed ? (
         <img

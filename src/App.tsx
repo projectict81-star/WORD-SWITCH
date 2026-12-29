@@ -50,7 +50,7 @@ import {
   pickStartingWord,
   validateMove,
 } from './shared/wordEngine.ts';
-import { applyThemeToDom, GENERATED_ASSETS, getTheme } from './lib/themes.ts';
+import { applyThemeToDom, AVATAR_TIERS, GENERATED_ASSETS, getAvatarOption, getTheme, isAvatarUnlocked } from './lib/themes.ts';
 import { getUiStrings } from './lib/i18n.ts';
 import { soundFx } from './lib/sound.ts';
 import { ACHIEVEMENTS, evaluateAchievements, levelFromXp } from './lib/achievements.ts';
@@ -619,12 +619,21 @@ function AppContent() {
       };
       setProfile((prev) => ({ ...prev, ...patch }));
 
+      const newlyUnlockedTiers = AVATAR_TIERS.filter(
+        (tier) => tier.minXp > 0 && profile.xp < tier.minXp && nextXp >= tier.minXp
+      );
+      newlyUnlockedTiers.forEach((tier) => {
+        const msg = `${tier.label} avatars unlocked at ${tier.minXp.toLocaleString()} XP!`;
+        notify(msg, 'success');
+        pushNotification('achievement', 'New Avatars Unlocked', msg);
+      });
+
       if (fbUser) {
         saveMatchRemote(fbUser.uid, summary).catch(() => {});
         updatePublicProfileRemote(fbUser.uid, patch).catch(() => {});
       }
     },
-    [profile, fbUser]
+    [profile, fbUser, notify, pushNotification]
   );
 
   // Track real browser connectivity (Wi-Fi / cellular)
@@ -1550,6 +1559,15 @@ function AppContent() {
 
   // Profile / Account Handlers
   const handleUpdateProfile = (patch: Partial<PublicProfile>) => {
+    if (patch.avatarId && !isAvatarUnlocked(patch.avatarId, profile.xp || 0)) {
+      const opt = getAvatarOption(patch.avatarId);
+      const needed = Math.max(0, opt.minXp - (profile.xp || 0));
+      notify(
+        `${opt.label} unlocks at ${opt.minXp.toLocaleString()} XP (${needed.toLocaleString()} XP to go).`,
+        'info'
+      );
+      return;
+    }
     if (patch.themeId && !getTheme(patch.themeId).isLight) {
       lastDarkThemeRef.current = patch.themeId;
     }
@@ -1559,7 +1577,7 @@ function AppContent() {
       patch.themeId
         ? `Theme set to ${getTheme(patch.themeId).name}.`
         : patch.avatarId
-          ? 'Avatar updated.'
+          ? `Avatar updated to ${getAvatarOption(patch.avatarId).label}.`
           : 'Profile updated.',
       'success'
     );
@@ -2397,6 +2415,7 @@ function AppContent() {
             activeTheme={profile.themeId}
             prefs={prefs}
             avatarId={profile.avatarId}
+            xp={profile.xp || 0}
             isLightMode={isLightMode}
             onToggleLightDark={handleToggleLightDark}
             onApplyTheme={(id: ThemeId) => handleUpdateProfile({ themeId: id })}

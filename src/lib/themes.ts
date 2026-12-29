@@ -2,6 +2,18 @@ import type { ThemeId } from '../shared/types.ts';
 import avatarFoxUrl from '../assets/images/avatar_emerald_fox_1798016445346.jpg';
 import avatarOwlUrl from '../assets/images/avatar_owl_scholar_1798016445920.jpg';
 import avatarFalconUrl from '../assets/images/avatar_falcon_ace_1798016446698.jpg';
+import avatarNeonWolfUrl from '../assets/images/avatar_neon_wolf.jpg';
+import avatarGoldLionUrl from '../assets/images/avatar_gold_lion.jpg';
+import avatarFrostDragonUrl from '../assets/images/avatar_frost_dragon.jpg';
+import avatarShadowNinjaUrl from '../assets/images/avatar_shadow_ninja.jpg';
+import avatarCyberPandaUrl from '../assets/images/avatar_cyber_panda.jpg';
+import avatarCrimsonFoxUrl from '../assets/images/avatar_crimson_fox.jpg';
+import avatarSolarEagleUrl from '../assets/images/avatar_solar_eagle.jpg';
+import avatarVoidPantherUrl from '../assets/images/avatar_void_panther.jpg';
+import avatarRoyalCrownUrl from '../assets/images/avatar_royal_crown.jpg';
+import avatarMoonWolfUrl from '../assets/images/avatar_moon_wolf.jpg';
+import avatarWsEmblemUrl from '../assets/images/avatar_ws_emblem.jpg';
+import avatarGrEmblemUrl from '../assets/images/avatar_gr_emblem.jpg';
 import heroBannerUrl from '../assets/images/word_switch_hero_banner_1798016446372.jpg';
 import tournamentBannerUrl from '../assets/images/tournament_trophy_banner_1798016448332.jpg';
 
@@ -287,6 +299,23 @@ export const GENERATED_ASSETS = {
   avatarFalcon: avatarFalconUrl,
 };
 
+export type AvatarTierId = 'starter' | 'challenger' | 'veteran' | 'legend' | 'grandmaster';
+
+export interface AvatarTierMeta {
+  id: AvatarTierId;
+  label: string;
+  minXp: number;
+  description: string;
+}
+
+export const AVATAR_TIERS: AvatarTierMeta[] = [
+  { id: 'starter', label: 'Starter', minXp: 0, description: 'Unlocked for all players' },
+  { id: 'challenger', label: 'Challenger', minXp: 1000, description: 'Unlock at 1,000 XP' },
+  { id: 'veteran', label: 'Veteran', minXp: 2000, description: 'Unlock at 2,000 XP' },
+  { id: 'legend', label: 'Legend', minXp: 3500, description: 'Unlock at 3,500 XP' },
+  { id: 'grandmaster', label: 'Grandmaster', minXp: 5000, description: 'Unlock at 5,000 XP' },
+];
+
 export interface AvatarOption {
   id: string;
   label: string;
@@ -294,19 +323,53 @@ export interface AvatarOption {
   bg?: string;
   text?: string;
   initials?: string;
+  minXp: number;
+  tier: AvatarTierId;
+  hasOwnRing?: boolean;
 }
 
 export const AVATAR_OPTIONS: AvatarOption[] = [
-  { id: 'emerald-fox', label: 'Emerald Fox', image: GENERATED_ASSETS.avatarFox },
-  { id: 'owl-scholar', label: 'Owl Scholar', image: GENERATED_ASSETS.avatarOwl },
-  { id: 'falcon-ace', label: 'Falcon Ace', image: GENERATED_ASSETS.avatarFalcon },
-  { id: 'obsidian-w', label: 'Obsidian W', bg: '#132018', text: '#4ADE80', initials: 'WS' },
-  { id: 'amber-crown', label: 'Royal Gold', bg: '#211B09', text: '#FACC15', initials: 'GR' },
-  { id: 'azure-wave', label: 'Ocean Crest', bg: '#0B1E30', text: '#38BDF8', initials: 'OB' },
-  { id: 'violet-spark', label: 'Cyber Crest', bg: '#1B112B', text: '#C084FC', initials: 'CP' },
-  { id: 'rose-mark', label: 'Rose Mark', bg: '#260F1C', text: '#F472B6', initials: 'RP' },
+  // Starter (0 XP — original 8 avatars preserved)
+  { id: 'emerald-fox', label: 'Emerald Fox', image: GENERATED_ASSETS.avatarFox, minXp: 0, tier: 'starter' },
+  { id: 'owl-scholar', label: 'Owl Scholar', image: GENERATED_ASSETS.avatarOwl, minXp: 0, tier: 'starter' },
+  { id: 'falcon-ace', label: 'Falcon Ace', image: GENERATED_ASSETS.avatarFalcon, minXp: 0, tier: 'starter' },
+  { id: 'obsidian-w', label: 'Obsidian W', bg: '#132018', text: '#4ADE80', initials: 'WS', minXp: 0, tier: 'starter' },
+  { id: 'amber-crown', label: 'Royal Gold', bg: '#211B09', text: '#FACC15', initials: 'GR', minXp: 0, tier: 'starter' },
+  { id: 'azure-wave', label: 'Ocean Crest', bg: '#0B1E30', text: '#38BDF8', initials: 'OB', minXp: 0, tier: 'starter' },
+  { id: 'violet-spark', label: 'Cyber Crest', bg: '#1B112B', text: '#C084FC', initials: 'CP', minXp: 0, tier: 'starter' },
+  { id: 'rose-mark', label: 'Rose Mark', bg: '#260F1C', text: '#F472B6', initials: 'RP', minXp: 0, tier: 'starter' },
+
+  // Challenger (1,000 XP)
+  { id: 'neon-wolf', label: 'Neon Wolf', image: avatarNeonWolfUrl, minXp: 1000, tier: 'challenger', hasOwnRing: true },
+  { id: 'crimson-fox', label: 'Crimson Fox', image: avatarCrimsonFoxUrl, minXp: 1000, tier: 'challenger', hasOwnRing: true },
+  { id: 'moon-wolf', label: 'Moon Wolf', image: avatarMoonWolfUrl, minXp: 1000, tier: 'challenger', hasOwnRing: true },
+  { id: 'cyber-panda', label: 'Cyber Panda', image: avatarCyberPandaUrl, minXp: 1000, tier: 'challenger', hasOwnRing: true },
+
+  // Veteran (2,000 XP)
+  { id: 'ws-emblem', label: 'WS Emblem', image: avatarWsEmblemUrl, minXp: 2000, tier: 'veteran', hasOwnRing: true },
+  { id: 'solar-eagle', label: 'Solar Eagle', image: avatarSolarEagleUrl, minXp: 2000, tier: 'veteran', hasOwnRing: true },
+  { id: 'void-panther', label: 'Void Panther', image: avatarVoidPantherUrl, minXp: 2000, tier: 'veteran', hasOwnRing: true },
+  { id: 'shadow-ninja', label: 'Shadow Ninja', image: avatarShadowNinjaUrl, minXp: 2000, tier: 'veteran', hasOwnRing: true },
+
+  // Legend (3,500 XP)
+  { id: 'frost-dragon', label: 'Frost Dragon', image: avatarFrostDragonUrl, minXp: 3500, tier: 'legend', hasOwnRing: true },
+  { id: 'royal-crown', label: 'Golden Crown', image: avatarRoyalCrownUrl, minXp: 3500, tier: 'legend', hasOwnRing: true },
+
+  // Grandmaster (5,000 XP)
+  { id: 'gold-lion', label: 'Royal Lion', image: avatarGoldLionUrl, minXp: 5000, tier: 'grandmaster', hasOwnRing: true },
+  { id: 'gr-emblem', label: 'GR Champion', image: avatarGrEmblemUrl, minXp: 5000, tier: 'grandmaster', hasOwnRing: true },
 ];
 
 export function getAvatarOption(avatarId: string): AvatarOption {
   return AVATAR_OPTIONS.find((a) => a.id === avatarId) || AVATAR_OPTIONS[0];
+}
+
+export function isAvatarUnlocked(avatarId: string, xp: number): boolean {
+  const opt = getAvatarOption(avatarId);
+  return (xp || 0) >= opt.minXp;
+}
+
+export function getNextAvatarTier(xp: number): AvatarTierMeta | null {
+  const safeXp = Math.max(0, xp || 0);
+  return AVATAR_TIERS.find((t) => safeXp < t.minXp) || null;
 }

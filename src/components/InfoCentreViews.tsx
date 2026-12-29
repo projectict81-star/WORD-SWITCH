@@ -24,6 +24,7 @@ import { getButtonRadiusClass, WordTiles } from './ui/Primitives.tsx';
 import { AdSlot } from './AdSlot.tsx';
 
 const LAST_UPDATED = 'December 29, 2026';
+const SUPPORT_EMAIL = 'projectict81@gmail.com';
 
 interface InfoCommonProps {
   buttonStyle: ButtonStyle;
@@ -144,7 +145,11 @@ function SupportRequestForm({
           <div className="flex items-start gap-2.5 max-w-xl">
             <AlertCircle className="w-4 h-4 text-[var(--ws-warning)] shrink-0 mt-0.5" />
             <p className="ws-muted">
-              On static hosting, direct support requests are saved securely to the Word Switch Firebase moderation queue and require signing in with Google first.
+              On static hosting, direct form submissions are saved securely to the Word Switch review queue after signing in with Google—or you can email{' '}
+              <a href={`mailto:${SUPPORT_EMAIL}`} className="ws-accent-text underline">
+                {SUPPORT_EMAIL}
+              </a>{' '}
+              directly.
             </p>
           </div>
           <button
@@ -782,7 +787,11 @@ export function PrivacyPolicyView({ onNavigate }: Pick<InfoCommonProps, 'onNavig
         <section className="space-y-2">
           <h2 className="text-base font-display font-bold text-[var(--ws-text)]">8. Privacy Contact Information</h2>
           <p>
-            <em>[Publisher Note: Insert your verified contact email, website operator name, and postal/legal jurisdiction here prior to public ad network review.]</em> In the meantime, signed-in players may send privacy requests through the{' '}
+            Word Switch is operated by its independent publisher. For privacy inquiries, data deletion requests, or questions about this policy, email{' '}
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="ws-accent-text underline">
+              {SUPPORT_EMAIL}
+            </a>{' '}
+            or send a message through the{' '}
             <button type="button" onClick={() => onNavigate('contact')} className="ws-accent-text underline cursor-pointer">
               Contact Us
             </button>{' '}
@@ -847,11 +856,15 @@ export function TermsView({ onNavigate }: Pick<InfoCommonProps, 'onNavigate'>) {
         <section className="space-y-2">
           <h2 className="text-base font-display font-bold text-[var(--ws-text)]">7. Updates &amp; Contact</h2>
           <p>
-            These terms may be updated as new features or advertising integrations are introduced. Continued use after updates signifies acceptance. <em>[Publisher Note: Add official legal entity and contact email here.]</em> Questions may be sent via{' '}
+            These terms may be updated as new features or advertising integrations are introduced. Continued use after updates signifies acceptance. For questions about these Terms and Conditions, email{' '}
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="ws-accent-text underline">
+              {SUPPORT_EMAIL}
+            </a>{' '}
+            or visit the{' '}
             <button type="button" onClick={() => onNavigate('contact')} className="ws-accent-text underline cursor-pointer">
               Contact Us
-            </button>
-            .
+            </button>{' '}
+            page.
           </p>
         </section>
       </div>
@@ -926,9 +939,13 @@ export function ContactView(props: InfoCommonProps & SupportFormProps) {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs sm:text-sm">
         <div className="ws-surface border rounded-2xl p-5 space-y-1.5">
           <div className="font-display font-bold text-[var(--ws-text)]">Support Email</div>
-          <p className="ws-muted italic">
-            [Add your official support email address here before publishing for AdSense review]
-          </p>
+          <a
+            href={`mailto:${SUPPORT_EMAIL}`}
+            className="ws-accent-text underline break-all font-medium block"
+          >
+            {SUPPORT_EMAIL}
+          </a>
+          <p className="text-xs ws-muted">Direct email for support, feedback, and privacy requests.</p>
         </div>
         <div className="ws-surface border rounded-2xl p-5 space-y-1.5">
           <div className="font-display font-bold text-[var(--ws-text)]">Bug &amp; Word Reports</div>

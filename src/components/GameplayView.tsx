@@ -31,14 +31,26 @@ interface GameplayViewProps {
   buttonStyle: ButtonStyle;
   boardStyle: BoardStyle;
   connectionStatus: 'connecting' | 'connected' | 'disconnected';
+  clockOffsetMs?: number;
   feedback: { tone: 'success' | 'error' | 'info'; message: string } | null;
   onSubmitWord: (word: string) => void;
   onDeclareStuck: () => void;
   onSubmitProof: (word: string) => void;
   onGiveUpChallenge: () => void;
+  onTimeExpired?: () => void;
   onResign: () => void;
   onExit: () => void;
   onRematch: () => void;
+}
+
+function formatTimerDisplay(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  if (safe >= 60) {
+    const mins = Math.floor(safe / 60);
+    const secs = safe % 60;
+    return `${mins}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${safe}s`;
 }
 
 export function GameplayView({
@@ -50,11 +62,13 @@ export function GameplayView({
   buttonStyle,
   boardStyle,
   connectionStatus,
+  clockOffsetMs = 0,
   feedback,
   onSubmitWord,
   onDeclareStuck,
   onSubmitProof,
   onGiveUpChallenge,
+  onTimeExpired,
   onResign,
   onExit,
   onRematch,
@@ -65,6 +79,9 @@ export function GameplayView({
   const [remainingSec, setRemainingSec] = useState<number | null>(session.timerSeconds);
   const [shake, setShake] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const expiredDeadlineRef = useRef<number | null>(null);
+  const onTimeExpiredRef = useRef(onTimeExpired);
+  onTimeExpiredRef.current = onTimeExpired;
 
   const btnRadius = getButtonRadiusClass(buttonStyle);
   const isOnline = session.mode === 'online' || session.mode === 'quick';
@@ -86,29 +103,67 @@ export function GameplayView({
     }
   }, [feedback]);
 
-  useEffect(() => {
-    if (!session.timerSeconds) {
-      setRemainingSec(null);
-      return;
-    }
-    setRemainingSec(session.timerSeconds);
-    const id = window.setInterval(() => {
-      setRemainingSec((prev) => {
-        if (prev === null || prev <= 0) return 0;
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [session.currentWord, session.status, session.timerSeconds]);
+  const activeDeadline =
+    session.status === 'finished'
+      ? null
+      : isChallengeActive
+        ? (session.challenge?.expiresAt ?? null)
+        : (session.turnDeadline ?? null);
+
+  const isTimeExpired =
+    session.status !== 'finished' &&
+    activeDeadline !== null &&
+    remainingSec !== null &&
+    remainingSec <= 0;
 
   useEffect(() => {
-    if (session.status !== 'finished') {
+    if (session.status === 'finished' || activeDeadline === null) {
+      setRemainingSec(null);
+      if (session.status === 'finished') {
+        expiredDeadlineRef.current = null;
+      }
+      return;
+    }
+
+    const syncRemaining = () => {
+      const now = Date.now() + clockOffsetMs;
+      const secs = Math.max(0, Math.ceil((activeDeadline - now) / 1000));
+      setRemainingSec(secs);
+      if (secs <= 0 && expiredDeadlineRef.current !== activeDeadline) {
+        expiredDeadlineRef.current = activeDeadline;
+        onTimeExpiredRef.current?.();
+      }
+    };
+
+    syncRemaining();
+    const id = window.setInterval(syncRemaining, 250);
+    const handleVis = () => syncRemaining();
+    document.addEventListener('visibilitychange', handleVis);
+    window.addEventListener('focus', handleVis);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', handleVis);
+      window.removeEventListener('focus', handleVis);
+    };
+  }, [activeDeadline, clockOffsetMs, session.status]);
+
+  useEffect(() => {
+    if (session.status !== 'finished' && !isTimeExpired) {
       inputRef.current?.focus();
     }
-  }, [session.currentWord, session.status]);
+  }, [session.currentWord, session.status, isTimeExpired]);
 
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (session.status === 'finished' || isTimeExpired) return;
+    if (activeDeadline !== null && Date.now() + clockOffsetMs >= activeDeadline) {
+      setRemainingSec(0);
+      if (expiredDeadlineRef.current !== activeDeadline) {
+        expiredDeadlineRef.current = activeDeadline;
+        onTimeExpiredRef.current?.();
+      }
+      return;
+    }
     const cleaned = input.trim();
     if (!cleaned) return;
     if (isChallengeActive) {
@@ -158,11 +213,17 @@ export function GameplayView({
           )}
           {remainingSec !== null && session.status !== 'finished' && (
             <span
-              className={`font-mono-num text-xs sm:text-sm font-semibold px-2.5 sm:px-3 py-1.5 rounded-lg ws-surface-2 ${
-                remainingSec <= 10 ? 'text-[var(--ws-danger)]' : 'text-[var(--ws-text)]'
+              role="timer"
+              aria-live="polite"
+              className={`font-mono-num text-xs sm:text-sm font-semibold px-2.5 sm:px-3 py-1.5 rounded-lg border ${
+                remainingSec === 0
+                  ? 'bg-[var(--ws-danger)]/15 border-[var(--ws-danger)] text-[var(--ws-danger)]'
+                  : remainingSec <= 10
+                    ? 'ws-surface-2 border-[var(--ws-danger)]/50 text-[var(--ws-danger)]'
+                    : 'ws-surface-2 border-transparent text-[var(--ws-text)]'
               }`}
             >
-              {remainingSec}s
+              {remainingSec === 0 ? "TIME'S UP" : formatTimerDisplay(remainingSec)}
             </span>
           )}
           <button
@@ -266,6 +327,17 @@ export function GameplayView({
               </div>
             )}
 
+            {/* Time Expired Banner */}
+            {isTimeExpired && (
+              <div
+                role="alert"
+                className="ws-surface-2 border border-[var(--ws-danger)] rounded-2xl p-3.5 text-center space-y-1"
+              >
+                <div className="text-sm font-display font-bold text-[var(--ws-danger)]">TIME&apos;S UP!</div>
+                <p className="text-xs ws-muted">Finalizing the match result. No further moves are accepted.</p>
+              </div>
+            )}
+
             {/* Word Input Form */}
             {session.status !== 'finished' && (
               <form onSubmit={handleFormSubmit} className="max-w-md mx-auto space-y-3">
@@ -277,13 +349,16 @@ export function GameplayView({
                     dir={langMeta.dir}
                     onChange={(e) => setInput(e.target.value)}
                     disabled={
+                      isTimeExpired ||
                       (isOnline && !isLocalTurn && !isChallengeActive) ||
                       (isChallengeActive && !isChallengeResponder)
                     }
                     placeholder={
-                      isChallengeActive
-                        ? `Prove a ${expectedLen}-letter word`
-                        : `${strings.enterWordPlaceholder} (${expectedLen} letters)`
+                      isTimeExpired
+                        ? "Time's up"
+                        : isChallengeActive
+                          ? `Prove a ${expectedLen}-letter word`
+                          : `${strings.enterWordPlaceholder} (${expectedLen} letters)`
                     }
                     maxLength={expectedLen + 8}
                     autoComplete="off"
@@ -296,6 +371,7 @@ export function GameplayView({
                   <button
                     type="submit"
                     disabled={
+                      isTimeExpired ||
                       !input.trim() ||
                       (isOnline && !isLocalTurn && !isChallengeActive) ||
                       (isChallengeActive && !isChallengeResponder)
@@ -336,7 +412,7 @@ export function GameplayView({
                     <button
                       type="button"
                       onClick={onDeclareStuck}
-                      disabled={isOnline && !isLocalTurn}
+                      disabled={isTimeExpired || (isOnline && !isLocalTurn)}
                       className={`px-4 h-10 ${btnRadius} ws-surface-2 border border-[var(--ws-warning)]/40 text-xs font-semibold text-[var(--ws-warning)] hover:border-[var(--ws-warning)] flex items-center gap-1.5 cursor-pointer disabled:opacity-40 whitespace-nowrap`}
                     >
                       <ShieldAlert className="w-3.5 h-3.5" />
@@ -347,7 +423,8 @@ export function GameplayView({
                       <button
                         type="button"
                         onClick={onGiveUpChallenge}
-                        className={`px-4 h-10 ${btnRadius} ws-surface-2 border text-xs font-semibold ws-muted hover:text-[var(--ws-text)] cursor-pointer whitespace-nowrap`}
+                        disabled={isTimeExpired}
+                        className={`px-4 h-10 ${btnRadius} ws-surface-2 border text-xs font-semibold ws-muted hover:text-[var(--ws-text)] cursor-pointer disabled:opacity-40 whitespace-nowrap`}
                       >
                         {strings.giveUpDraw}
                       </button>
@@ -359,6 +436,11 @@ export function GameplayView({
 
             {session.status === 'finished' && (
               <div className="ws-surface-2 border rounded-2xl p-5 sm:p-6 space-y-4">
+                {session.endReason?.includes("TIME'S UP") && (
+                  <div className="text-xs font-mono-num font-bold tracking-wider uppercase text-[var(--ws-danger)]">
+                    TIME&apos;S UP
+                  </div>
+                )}
                 <div className="text-xl sm:text-2xl font-display font-bold">
                   {session.resultType === 'draw'
                     ? 'Match Draw'

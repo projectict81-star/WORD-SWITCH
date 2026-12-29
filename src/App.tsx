@@ -5,9 +5,11 @@ import {
   Bell,
   BookOpen,
   Calendar,
+  ChevronDown,
   Flame,
   HelpCircle,
   Home,
+  Menu,
   Moon,
   Palette,
   Play,
@@ -18,6 +20,7 @@ import {
   User as UserIcon,
   Users,
   Wifi,
+  X,
 } from 'lucide-react';
 import type {
   AchievementState,
@@ -56,6 +59,8 @@ import {
   cancelFirestoreMatchmaking,
   createFirestoreRoom,
   declareFirestoreStuck,
+  expireFirestoreChallenge,
+  expireFirestoreTurn,
   giveUpFirestoreChallenge,
   joinFirestoreMatchmaking,
   joinFirestoreRoom,
@@ -90,6 +95,7 @@ import {
   signInWithGooglePopup,
   signOutAccount,
   submitReportRemote,
+  submitSupportMessageRemote,
   testConnection,
   updatePublicProfileRemote,
   updateUserPrefsRemote,
@@ -99,9 +105,132 @@ import { GameplayView } from './components/GameplayView.tsx';
 import { MatchmakingView, OfflineSetupView, OnlineLobbyView, PracticeSetupView } from './components/OnlineViews.tsx';
 import { DailyChallengeView, FriendsView, LeaderboardsView, TournamentsView } from './components/CommunityViews.tsx';
 import { AchievementsView, DictionaryView, ProfileSettingsView, ThemesView } from './components/LearningAndCustomization.tsx';
+import { LearningCentreView } from './components/LearningCentreView.tsx';
+import {
+  AboutView,
+  ContactView,
+  DisclaimerView,
+  HelpCentreView,
+  HowToPlayView,
+  PrivacyPolicyView,
+  RulesView,
+  TermsView,
+} from './components/InfoCentreViews.tsx';
+import { AdSlot } from './components/AdSlot.tsx';
+import type { LearningArticle } from './data/learningArticles.ts';
 import { PWAInstallButton } from './components/PWAInstallButton.tsx';
 
 const STORAGE_KEY = 'word_switch_local_state_v1';
+const LOCAL_SESSION_KEY = 'ws_active_local_session_v1';
+const CANONICAL_BASE = 'https://projectict81-star.github.io/WORD-SWITCH/';
+
+const PAGE_META: Partial<Record<ScreenId, { title: string; description: string }>> = {
+  dashboard: {
+    title: 'WORD SWITCH — Change a Letter. Create a Word.',
+    description: 'Change a letter to create a valid word of the same length. Challenge friends online, pass and play offline, and explore vocabulary guides.',
+  },
+  modes: {
+    title: 'Play Word Switch — Game Modes',
+    description: 'Choose Online Multiplayer, Quick Match, Offline 2-Player, Practice vs Bot, Daily Challenge, or Tournaments.',
+  },
+  about: {
+    title: 'About Word Switch — Mission & Features',
+    description: 'Learn what Word Switch is, its educational purpose, how online and offline modes work, and our vision for collaborative word play.',
+  },
+  'how-to-play': {
+    title: 'How to Play Word Switch — Step-by-Step Guide',
+    description: 'Learn how to create a room, enter names, replace exactly one letter, submit valid words, and win or draw Word Switch matches.',
+  },
+  rules: {
+    title: 'Official Game Rulebook — Word Switch',
+    description: 'Complete Word Switch rules covering single-letter swaps, dictionary validation, no repeats, I’m Stuck challenges, and match timers.',
+  },
+  'help-centre': {
+    title: 'Help & Support Centre — Word Switch',
+    description: 'Search Word Switch FAQs for multiplayer, room codes, dictionary validation, timers, and offline play, or send a support request.',
+  },
+  help: {
+    title: 'Help & Support Centre — Word Switch',
+    description: 'Search Word Switch FAQs for multiplayer, room codes, dictionary validation, timers, and offline play, or send a support request.',
+  },
+  learning: {
+    title: 'Learning Centre — Vocabulary, Spelling & Word Puzzles | Word Switch',
+    description: 'Explore 12 original educational articles on vocabulary building, English spelling, word formation, grammar, puzzles, and brain training.',
+  },
+  privacy: {
+    title: 'Privacy Policy — Word Switch',
+    description: 'Read how Word Switch handles Firebase Authentication, Cloud Firestore gameplay data, local storage, cookies, and future advertising.',
+  },
+  terms: {
+    title: 'Terms & Conditions — Word Switch',
+    description: 'Review acceptable use, fair play standards, account responsibilities, intellectual property, and service terms for Word Switch.',
+  },
+  disclaimer: {
+    title: 'Disclaimer — Word Switch',
+    description: 'Important notes about educational purpose, dictionary dataset limits, internet dependency, and third-party services in Word Switch.',
+  },
+  contact: {
+    title: 'Contact Us — Word Switch',
+    description: 'Contact Word Switch with bug reports, missing word suggestions, privacy requests, or general feedback.',
+  },
+  dictionary: {
+    title: 'Dictionary Hub — Word Switch',
+    description: 'Browse words across 10 languages and build your personal vocabulary list in the Word Switch Dictionary.',
+  },
+  daily: {
+    title: 'Daily Challenge — Word Switch',
+    description: 'Play today’s shared Word Switch chain challenge and keep your daily streak alive.',
+  },
+  leaderboards: {
+    title: 'Leaderboards & Rankings — Word Switch',
+    description: 'View top players, daily challenge leaders, and tournament standings in Word Switch.',
+  },
+  themes: {
+    title: 'Themes & Customization — Word Switch',
+    description: 'Customize Word Switch with 10 responsive color themes, board styles, button shapes, and avatars.',
+  },
+};
+
+const VALID_URL_SCREENS = new Set<ScreenId>([
+  'dashboard',
+  'modes',
+  'offline-setup',
+  'online-lobby',
+  'matchmaking',
+  'practice-setup',
+  'daily',
+  'tournaments',
+  'leaderboards',
+  'friends',
+  'dictionary',
+  'achievements',
+  'themes',
+  'profile',
+  'settings',
+  'help',
+  'about',
+  'how-to-play',
+  'rules',
+  'help-centre',
+  'privacy',
+  'terms',
+  'disclaimer',
+  'contact',
+  'learning',
+]);
+
+function loadSavedLocalSession(): ActiveGameSession | null {
+  try {
+    const raw = localStorage.getItem(LOCAL_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ActiveGameSession;
+    if (!parsed || parsed.mode === 'online' || parsed.mode === 'quick') return null;
+    if (!parsed.currentWord || !Array.isArray(parsed.players) || parsed.players.length !== 2) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
 const DEFAULT_PREFS: UserPreferences = {
   uiLanguage: 'en',
@@ -210,6 +339,10 @@ function AppContent() {
 
   const [toasts, setToasts] = useState<{ id: number; message: string; tone: 'info' | 'success' | 'error' }[]>([]);
   const [showNotifs, setShowNotifs] = useState(false);
+  const [showMobileMenu, setShowMobileMenu] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [activeArticleSlug, setActiveArticleSlug] = useState<string | null>(null);
+  const [activeArticleMeta, setActiveArticleMeta] = useState<LearningArticle | null>(null);
   const [reportTarget, setReportTarget] = useState<string | null>(null);
   const [reportReason, setReportReason] = useState<'inappropriate_name' | 'harassment' | 'cheating' | 'spam' | 'other'>('cheating');
   const [reportDetails, setReportDetails] = useState('');
@@ -222,6 +355,7 @@ function AppContent() {
   const roomUnsubRef = useRef<(() => void) | null>(null);
   const matchmakingUnsubRef = useRef<(() => void) | null>(null);
   const recordedMatchIdRef = useRef<string | null>(null);
+  const handledTimeoutRef = useRef<string | null>(null);
   const prevRoomRef = useRef<FirestoreRoomDoc | null>(null);
   const pendingInviteCodeRef = useRef<string | null>(null);
   const activePlayerId = fbUser?.uid || profile.uid;
@@ -420,6 +554,7 @@ function AppContent() {
       players: [p0, p1],
       currentPlayerIndex: currentIdx,
       timerSeconds: room.timerSeconds,
+      turnDeadline: room.turnDeadline ?? null,
       challenge: room.challenge,
       status: room.status === 'waiting' ? 'playing' : room.status,
       winnerId: room.winnerId,
@@ -681,7 +816,7 @@ function AppContent() {
     [fbUser, profile.username, profile.avatarId, profile.rating, notify, attachFirestoreRoom, roomToSession]
   );
 
-  // Check invite link ?room=CODE (and auto-join once signed in)
+  // Check invite link ?room=CODE or ?page=<screen> (and preserve invite auto-join)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const code = params.get('room');
@@ -689,8 +824,65 @@ function AppContent() {
       pendingInviteCodeRef.current = code.toUpperCase();
       setScreen('online-lobby');
       window.history.replaceState({}, '', window.location.pathname);
+      return;
+    }
+    const page = params.get('page') as ScreenId | null;
+    if (page && VALID_URL_SCREENS.has(page)) {
+      setScreen(page === 'help' ? 'help-centre' : page);
+      const art = params.get('article');
+      if (page === 'learning' && art) {
+        setActiveArticleSlug(art);
+      }
+      return;
+    }
+    // Restore active local timed/untimed match after refresh
+    const savedLocalSession = loadSavedLocalSession();
+    if (savedLocalSession && savedLocalSession.status !== 'finished') {
+      setSession(savedLocalSession);
+      setScreen('play');
     }
   }, []);
+
+  // Persist active local match state (including turnDeadline) so refresh preserves real timer
+  useEffect(() => {
+    try {
+      if (
+        session &&
+        session.mode !== 'online' &&
+        session.mode !== 'quick' &&
+        session.status !== 'finished'
+      ) {
+        localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify(session));
+      } else if (!session || session.status === 'finished') {
+        localStorage.removeItem(LOCAL_SESSION_KEY);
+      }
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [session]);
+
+  // Dynamic per-page SEO title, meta description & canonical URL
+  useEffect(() => {
+    const meta =
+      screen === 'learning' && activeArticleMeta
+        ? {
+            title: `${activeArticleMeta.title} | Word Switch Learning Centre`,
+            description: activeArticleMeta.summary,
+          }
+        : PAGE_META[screen] || PAGE_META.dashboard!;
+    document.title = meta.title;
+    document.querySelector('meta[name="description"]')?.setAttribute('content', meta.description);
+    document.querySelector('meta[property="og:title"]')?.setAttribute('content', meta.title);
+    document.querySelector('meta[property="og:description"]')?.setAttribute('content', meta.description);
+    const canonicalUrl =
+      screen === 'dashboard'
+        ? CANONICAL_BASE
+        : screen === 'learning' && activeArticleMeta
+          ? `${CANONICAL_BASE}?page=learning&article=${encodeURIComponent(activeArticleMeta.slug)}`
+          : `${CANONICAL_BASE}?page=${encodeURIComponent(screen)}`;
+    document.querySelector('link[rel="canonical"]')?.setAttribute('href', canonicalUrl);
+    document.querySelector('meta[property="og:url"]')?.setAttribute('content', canonicalUrl);
+  }, [screen, activeArticleMeta]);
 
   useEffect(() => {
     if (!authReady || !pendingInviteCodeRef.current) return;
@@ -707,6 +899,9 @@ function AppContent() {
 
     if (botTimerRef.current !== null) window.clearTimeout(botTimerRef.current);
     botTimerRef.current = window.setTimeout(() => {
+      if (session.turnDeadline && Date.now() >= session.turnDeadline) {
+        return;
+      }
       const customList = Object.keys(customDefs);
       const choice = pickBotMove(
         session.currentWord,
@@ -722,6 +917,7 @@ function AppContent() {
             ? {
                 ...prev,
                 status: 'challenge',
+                turnDeadline: null,
                 challenge: {
                   active: true,
                   declaredById: prev.players[1].id,
@@ -751,8 +947,9 @@ function AppContent() {
       });
       if (!v.ok) return;
 
+      const now = Date.now();
       const move = {
-        id: `bot_${Date.now()}`,
+        id: `bot_${now}`,
         word: v.normalizedWord,
         previousWord: session.currentWord,
         changedIndex: v.changedIndex,
@@ -760,7 +957,7 @@ function AppContent() {
         toChar: v.toChar,
         playerId: session.players[1].id,
         playerName: session.players[1].name,
-        timestamp: Date.now(),
+        timestamp: now,
       };
       setSession((prev) =>
         prev
@@ -770,6 +967,7 @@ function AppContent() {
               usedWords: [...prev.usedWords, v.normalizedWord],
               moves: [...prev.moves, move],
               currentPlayerIndex: 0,
+              turnDeadline: prev.timerSeconds ? now + prev.timerSeconds * 1000 : null,
             }
           : null
       );
@@ -791,6 +989,7 @@ function AppContent() {
     startingWord: string;
     timerSeconds: number | null;
   }) => {
+    handledTimeoutRef.current = null;
     const start = normalizeWord(cfg.startingWord, cfg.language) || pickStartingWord(cfg.language, cfg.wordLength);
     setSession({
       mode: 'offline',
@@ -806,6 +1005,7 @@ function AppContent() {
       ],
       currentPlayerIndex: 0,
       timerSeconds: cfg.timerSeconds,
+      turnDeadline: cfg.timerSeconds ? Date.now() + cfg.timerSeconds * 1000 : null,
       challenge: null,
       status: 'playing',
       winnerId: null,
@@ -824,6 +1024,7 @@ function AppContent() {
     difficulty: BotDifficulty;
     timerSeconds: number | null;
   }) => {
+    handledTimeoutRef.current = null;
     const start = pickStartingWord(cfg.language, cfg.wordLength);
     const botLabel = `Bot (${cfg.difficulty.charAt(0).toUpperCase() + cfg.difficulty.slice(1)})`;
     setSession({
@@ -840,6 +1041,7 @@ function AppContent() {
       ],
       currentPlayerIndex: 0,
       timerSeconds: cfg.timerSeconds,
+      turnDeadline: cfg.timerSeconds ? Date.now() + cfg.timerSeconds * 1000 : null,
       difficulty: cfg.difficulty,
       challenge: null,
       status: 'playing',
@@ -855,6 +1057,7 @@ function AppContent() {
   };
 
   const startDailyChallenge = () => {
+    handledTimeoutRef.current = null;
     setSession({
       mode: 'daily',
       language: daily.language,
@@ -869,6 +1072,7 @@ function AppContent() {
       ],
       currentPlayerIndex: 0,
       timerSeconds: null,
+      turnDeadline: null,
       challenge: null,
       status: 'playing',
       winnerId: null,
@@ -882,9 +1086,103 @@ function AppContent() {
     soundFx.play('match');
   };
 
+  const handleTimeExpired = useCallback(() => {
+    if (!session || session.status === 'finished') return;
+
+    const deadline =
+      session.status === 'challenge'
+        ? (session.challenge?.expiresAt ?? null)
+        : (session.turnDeadline ?? null);
+    if (!deadline) return;
+
+    const guardKey = `${session.roomCode || session.mode}:${session.status}:${deadline}`;
+    if (handledTimeoutRef.current === guardKey) return;
+    handledTimeoutRef.current = guardKey;
+
+    if (session.mode === 'online' || session.mode === 'quick') {
+      if (!session.roomCode) return;
+      if (session.status === 'challenge') {
+        expireFirestoreChallenge(session.roomCode, deadline).catch((err) => {
+          console.warn('Challenge expiration sync:', err);
+        });
+      } else {
+        expireFirestoreTurn(session.roomCode, deadline).catch((err) => {
+          console.warn('Turn expiration sync:', err);
+        });
+      }
+      setGameFeedback({ tone: 'error', message: "TIME'S UP! Ending the match..." });
+      notify("TIME'S UP!", 'error');
+      return;
+    }
+
+    // Local / Offline / Practice expiration
+    if (botTimerRef.current !== null) {
+      window.clearTimeout(botTimerRef.current);
+      botTimerRef.current = null;
+    }
+
+    if (session.status === 'challenge' && session.challenge) {
+      const endReason = `TIME'S UP! ${session.challenge.responderName} did not prove a valid word in time. Match ended in a draw.`;
+      soundFx.play('draw');
+      setSession({
+        ...session,
+        status: 'finished',
+        turnDeadline: null,
+        challenge: { ...session.challenge, active: false, result: 'draw' },
+        winnerId: null,
+        winnerName: null,
+        resultType: 'draw',
+        endReason,
+      });
+      setGameFeedback({ tone: 'error', message: endReason });
+      notify("TIME'S UP! Match ended in a draw.", 'info');
+      recordCompletedMatch({
+        mode: session.mode,
+        language: session.language,
+        startingWord: session.startingWord,
+        opponentName: session.players[1].name,
+        result: 'draw',
+        endReason: 'Challenge timer expired',
+        words: session.usedWords,
+      });
+      return;
+    }
+
+    const loser = session.players[session.currentPlayerIndex];
+    const winner = session.players[session.currentPlayerIndex === 0 ? 1 : 0];
+    const endReason = `TIME'S UP! ${loser.name} failed to answer in time. ${winner.name} wins!`;
+    soundFx.play('victory');
+    setSession({
+      ...session,
+      status: 'finished',
+      turnDeadline: null,
+      winnerId: winner.id,
+      winnerName: winner.name,
+      resultType: 'win',
+      endReason,
+    });
+    setGameFeedback({ tone: 'error', message: endReason });
+    notify(`TIME'S UP! ${winner.name} wins.`, 'error');
+    const localResult: 'win' | 'loss' = winner.id === activePlayerId ? 'win' : 'loss';
+    recordCompletedMatch({
+      mode: session.mode,
+      language: session.language,
+      startingWord: session.startingWord,
+      opponentName: session.players[1].name,
+      result: localResult,
+      endReason: `${loser.name} ran out of time`,
+      words: session.usedWords,
+      myWordCount: session.moves.filter((m) => m.playerId === activePlayerId).length,
+    });
+  }, [session, activePlayerId, notify, recordCompletedMatch]);
+
   // Core Gameplay Actions
   const handleSubmitWord = (candidate: string) => {
     if (!session || session.status !== 'playing') return;
+    if (session.turnDeadline && Date.now() >= session.turnDeadline) {
+      handleTimeExpired();
+      return;
+    }
 
     if (session.mode === 'online' || session.mode === 'quick') {
       if (!session.roomCode) return;
@@ -996,18 +1294,24 @@ function AppContent() {
     }
 
     const nextPlayerIdx: 0 | 1 = session.mode === 'daily' ? 0 : session.currentPlayerIndex === 0 ? 1 : 0;
+    const nextDeadline = session.timerSeconds ? Date.now() + session.timerSeconds * 1000 : null;
     setSession({
       ...session,
       currentWord: res.normalizedWord,
       usedWords: nextUsed,
       moves: nextMoves,
       currentPlayerIndex: nextPlayerIdx,
+      turnDeadline: nextDeadline,
     });
     setGameFeedback({ tone: 'success', message: `${actor.name}: ${res.normalizedWord} accepted.` });
   };
 
   const handleDeclareStuck = () => {
     if (!session || session.status !== 'playing') return;
+    if (session.turnDeadline && Date.now() >= session.turnDeadline) {
+      handleTimeExpired();
+      return;
+    }
     if (session.mode === 'online' || session.mode === 'quick') {
       if (!session.roomCode) return;
       declareFirestoreStuck(session.roomCode, activePlayerId, profile.username).catch((err) => {
@@ -1066,6 +1370,7 @@ function AppContent() {
     setSession({
       ...session,
       status: 'challenge',
+      turnDeadline: null,
       challenge: {
         active: true,
         declaredById: decl.id,
@@ -1084,6 +1389,10 @@ function AppContent() {
 
   const handleSubmitProof = (candidate: string) => {
     if (!session || session.status !== 'challenge' || !session.challenge) return;
+    if (session.challenge.expiresAt && Date.now() >= session.challenge.expiresAt) {
+      handleTimeExpired();
+      return;
+    }
     if (session.mode === 'online' || session.mode === 'quick') {
       if (!session.roomCode) return;
       submitFirestoreProof({
@@ -1351,18 +1660,84 @@ function AppContent() {
     }
   };
 
-  const navClick = (target: ScreenId) => {
-    soundFx.play('click');
-    setScreen(target);
+  const handleSupportSubmit = async (payload: {
+    name: string;
+    email: string;
+    category: string;
+    description: string;
+  }): Promise<{ ok: boolean; message: string }> => {
+    if (fbUser) {
+      await submitSupportMessageRemote(fbUser.uid, payload);
+      return {
+        ok: true,
+        message: 'Thank you! Your support request was saved securely to the Word Switch review queue.',
+      };
+    }
+    const isStaticHost =
+      typeof window !== 'undefined' &&
+      (window.location.hostname.endsWith('.github.io') ||
+        window.location.protocol === 'file:' ||
+        window.location.protocol === 'capacitor:');
+    if (isStaticHost) {
+      return {
+        ok: false,
+        message: 'Please sign in with Google to submit a support request securely from this hosted copy.',
+      };
+    }
+    const resp = await fetch('/api/support', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = (await resp.json().catch(() => ({}))) as { error?: string };
+    if (!resp.ok) {
+      return { ok: false, message: data.error || 'Could not submit your request right now.' };
+    }
+    return {
+      ok: true,
+      message: 'Thank you! Your message has been recorded by the server for review.',
+    };
   };
 
-  // Top bar items strictly adhere to 3-zone contract
-  const topNavItems: { id: ScreenId; label: string }[] = [
+  const navClick = (target: ScreenId) => {
+    soundFx.play('click');
+    setShowMobileMenu(false);
+    setShowMoreMenu(false);
+    if (target !== 'learning') {
+      setActiveArticleSlug(null);
+      setActiveArticleMeta(null);
+    }
+    setScreen(target);
+    try {
+      const nextUrl =
+        target === 'dashboard'
+          ? window.location.pathname
+          : `${window.location.pathname}?page=${encodeURIComponent(target)}`;
+      window.history.replaceState({}, '', nextUrl);
+    } catch {
+      // ignore history errors in sandboxed iframes
+    }
+  };
+
+  const primaryNavItems: { id: ScreenId; label: string }[] = [
+    { id: 'dashboard', label: 'Home' },
     { id: 'modes', label: strings.navPlay },
+    { id: 'how-to-play', label: 'How to Play' },
+    { id: 'rules', label: 'Rules' },
+    { id: 'learning', label: 'Learning' },
+    { id: 'help-centre', label: 'Help' },
+  ];
+
+  const moreNavItems: { id: ScreenId; label: string }[] = [
+    { id: 'about', label: 'About Us' },
+    { id: 'contact', label: 'Contact Us' },
     { id: 'daily', label: strings.navDaily },
     { id: 'leaderboards', label: strings.navRank },
     { id: 'dictionary', label: strings.navDict },
     { id: 'themes', label: strings.themes },
+    { id: 'tournaments', label: 'Tournaments' },
+    { id: 'achievements', label: 'Achievements' },
+    { id: 'friends', label: 'Friends' },
   ];
 
   return (
@@ -1370,30 +1745,74 @@ function AppContent() {
       {/* Rainbow accent bar for Cyber Rainbow theme */}
       {profile.themeId === 'cyber-rainbow' && <div className="h-1 ws-rainbow-bar w-full" />}
 
-      {/* Strict 3-Zone Top Bar */}
+      {/* Upgraded Responsive Header */}
       <header className="sticky top-0 z-30 border-b border-[var(--ws-border-subtle)] bg-[var(--ws-bg)]/95 backdrop-blur-sm">
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-6">
-          <button
-            type="button"
-            onClick={() => navClick('dashboard')}
-            className="text-base sm:text-lg font-display font-extrabold tracking-tight ws-accent-text whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            WORD SWITCH
-          </button>
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowMobileMenu((v) => !v)}
+              aria-label={showMobileMenu ? 'Close menu' : 'Open navigation menu'}
+              aria-expanded={showMobileMenu}
+              className={`md:hidden w-9 h-9 ${btnRadius} ws-surface-2 border flex items-center justify-center cursor-pointer`}
+            >
+              {showMobileMenu ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => navClick('dashboard')}
+              className="text-base sm:text-lg font-display font-extrabold tracking-tight ws-accent-text whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              WORD SWITCH
+            </button>
+          </div>
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium ws-muted">
-            {topNavItems.map((item) => (
+          <nav aria-label="Main navigation" className="hidden md:flex items-center gap-5 text-sm font-medium ws-muted">
+            {primaryNavItems.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => navClick(item.id)}
                 className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                  screen === item.id ? 'text-[var(--ws-text)] underline underline-offset-8 decoration-[var(--ws-accent)]' : 'hover:text-[var(--ws-text)]'
+                  screen === item.id || (item.id === 'help-centre' && screen === 'help')
+                    ? 'text-[var(--ws-text)] underline underline-offset-8 decoration-[var(--ws-accent)]'
+                    : 'hover:text-[var(--ws-text)]'
                 }`}
               >
                 {item.label}
               </button>
             ))}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowMoreMenu((v) => !v)}
+                aria-expanded={showMoreMenu}
+                className="whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1 hover:text-[var(--ws-text)]"
+              >
+                <span>More</span>
+                <ChevronDown className="w-3.5 h-3.5" />
+              </button>
+              {showMoreMenu && (
+                <div
+                  className="absolute right-0 mt-3 w-48 rounded-xl ws-surface border shadow-xl py-1.5 z-40"
+                  role="menu"
+                >
+                  {moreNavItems.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => navClick(item.id)}
+                      className={`w-full px-3.5 py-2 text-left text-xs font-medium hover:bg-[var(--ws-surface-2)] cursor-pointer ${
+                        screen === item.id ? 'ws-accent-text' : 'text-[var(--ws-text)]'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </nav>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
@@ -1418,7 +1837,59 @@ function AppContent() {
             </button>
           </div>
         </div>
+
+        {/* Mobile Drawer Navigation */}
+        {showMobileMenu && (
+          <nav
+            aria-label="Mobile menu"
+            className="md:hidden border-t border-[var(--ws-border-subtle)] bg-[var(--ws-bg)] px-4 py-4 space-y-4 max-h-[75vh] overflow-y-auto"
+          >
+            <div className="grid grid-cols-2 gap-2">
+              {[...primaryNavItems, { id: 'about' as ScreenId, label: 'About Us' }, { id: 'contact' as ScreenId, label: 'Contact Us' }].map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => navClick(item.id)}
+                  className={`px-3 py-2.5 rounded-xl border text-left text-xs font-semibold cursor-pointer ${
+                    screen === item.id ? 'ws-accent-bg border-transparent' : 'ws-surface border-[var(--ws-border-subtle)]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <div className="pt-2 border-t border-[var(--ws-border-subtle)] grid grid-cols-3 gap-2 text-[11px] ws-muted">
+              {[
+                { id: 'daily' as ScreenId, label: 'Daily' },
+                { id: 'leaderboards' as ScreenId, label: 'Rankings' },
+                { id: 'dictionary' as ScreenId, label: 'Dictionary' },
+                { id: 'themes' as ScreenId, label: 'Themes' },
+                { id: 'tournaments' as ScreenId, label: 'Tournaments' },
+                { id: 'settings' as ScreenId, label: 'Settings' },
+                { id: 'privacy' as ScreenId, label: 'Privacy' },
+                { id: 'terms' as ScreenId, label: 'Terms' },
+                { id: 'disclaimer' as ScreenId, label: 'Disclaimer' },
+              ].map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => navClick(item.id)}
+                  className="py-1.5 text-left hover:text-[var(--ws-text)] cursor-pointer"
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </nav>
+        )}
       </header>
+
+      {/* Non-intrusive top banner slot (hidden during active gameplay, collapsed while ads disabled) */}
+      {screen !== 'play' && (
+        <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 pt-3">
+          <AdSlot slotId="AD_TOP_BANNER" />
+        </div>
+      )}
 
       {/* Main Content */}
       <main className="flex-1">
@@ -1760,8 +2231,10 @@ function AppContent() {
             onDeclareStuck={handleDeclareStuck}
             onSubmitProof={handleSubmitProof}
             onGiveUpChallenge={handleGiveUpChallenge}
+            onTimeExpired={handleTimeExpired}
             onResign={handleResign}
             onExit={() => {
+              handledTimeoutRef.current = null;
               detachFirestoreRoom();
               setSession(null);
               setActiveRoom(null);
@@ -1932,7 +2405,7 @@ function AppContent() {
           />
         )}
 
-        {(screen === 'profile' || screen === 'settings' || screen === 'help') && (
+        {(screen === 'profile' || screen === 'settings') && (
           <ProfileSettingsView
             mode={screen}
             profile={profile}
@@ -1950,22 +2423,118 @@ function AppContent() {
             onNavigate={(target) => navClick(target)}
           />
         )}
+
+        {screen === 'about' && (
+          <AboutView buttonStyle={prefs.buttonStyle} onNavigate={navClick} />
+        )}
+
+        {screen === 'how-to-play' && (
+          <HowToPlayView buttonStyle={prefs.buttonStyle} boardStyle={prefs.boardStyle} onNavigate={navClick} />
+        )}
+
+        {screen === 'rules' && (
+          <RulesView buttonStyle={prefs.buttonStyle} onNavigate={navClick} />
+        )}
+
+        {(screen === 'help-centre' || screen === 'help') && (
+          <HelpCentreView
+            buttonStyle={prefs.buttonStyle}
+            onNavigate={navClick}
+            isSignedIn={Boolean(fbUser)}
+            defaultEmail={fbUser?.email || ''}
+            defaultName={fbUser ? profile.username : ''}
+            onSignInPrompt={handleSignInGoogle}
+            onSubmitSupport={handleSupportSubmit}
+          />
+        )}
+
+        {screen === 'privacy' && <PrivacyPolicyView onNavigate={navClick} />}
+
+        {screen === 'terms' && <TermsView onNavigate={navClick} />}
+
+        {screen === 'disclaimer' && <DisclaimerView onNavigate={navClick} />}
+
+        {screen === 'contact' && (
+          <ContactView
+            buttonStyle={prefs.buttonStyle}
+            onNavigate={navClick}
+            isSignedIn={Boolean(fbUser)}
+            defaultEmail={fbUser?.email || ''}
+            defaultName={fbUser ? profile.username : ''}
+            onSignInPrompt={handleSignInGoogle}
+            onSubmitSupport={handleSupportSubmit}
+          />
+        )}
+
+        {screen === 'learning' && (
+          <LearningCentreView
+            buttonStyle={prefs.buttonStyle}
+            initialArticleSlug={activeArticleSlug}
+            onArticleChange={(art) => {
+              setActiveArticleMeta(art);
+              setActiveArticleSlug(art?.slug || null);
+              try {
+                const nextUrl = art
+                  ? `${window.location.pathname}?page=learning&article=${encodeURIComponent(art.slug)}`
+                  : `${window.location.pathname}?page=learning`;
+                window.history.replaceState({}, '', nextUrl);
+              } catch {
+                // ignore history errors
+              }
+            }}
+            onPlayNow={() => navClick('modes')}
+          />
+        )}
       </main>
 
-      {/* Subtle Footer */}
-      <footer className="hidden md:block border-t border-[var(--ws-border-subtle)] py-6 mt-12">
-        <div className="max-w-6xl mx-auto px-6 flex flex-wrap items-center justify-between gap-4 text-xs ws-muted">
-          <span>WORD SWITCH · Change a letter. Create a word. Challenge your friends.</span>
-          <div className="flex items-center gap-4">
-            <button type="button" onClick={() => navClick('themes')} className="hover:text-[var(--ws-text)] cursor-pointer flex items-center gap-1">
-              <Palette className="w-3.5 h-3.5" /> Themes
-            </button>
-            <button type="button" onClick={() => navClick('settings')} className="hover:text-[var(--ws-text)] cursor-pointer">
-              Settings
-            </button>
-            <button type="button" onClick={() => navClick('help')} className="hover:text-[var(--ws-text)] cursor-pointer">
-              Rules & Help
-            </button>
+      {/* Non-intrusive Footer AdSlot (hidden during gameplay, collapsed when disabled) */}
+      {screen !== 'play' && (
+        <div className="max-w-6xl mx-auto w-full px-4 sm:px-6 pt-8">
+          <AdSlot slotId="AD_FOOTER" />
+        </div>
+      )}
+
+      {/* Full Website Footer (Responsive on Mobile & Desktop) */}
+      <footer className="border-t border-[var(--ws-border-subtle)] py-8 mt-8 bg-[var(--ws-surface)]/30">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-6">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 text-xs">
+            <div className="col-span-2 sm:col-span-1 space-y-2">
+              <div className="font-display font-extrabold text-sm ws-accent-text">WORD SWITCH</div>
+              <p className="ws-muted leading-relaxed">
+                Change a letter. Create a word. Challenge your friends online or offline across 10 languages.
+              </p>
+            </div>
+            <div className="space-y-2">
+              <div className="font-semibold text-[var(--ws-text)]">Play &amp; Learn</div>
+              <ul className="space-y-1.5 ws-muted">
+                <li><button type="button" onClick={() => navClick('modes')} className="hover:text-[var(--ws-text)] cursor-pointer">Play Game</button></li>
+                <li><button type="button" onClick={() => navClick('how-to-play')} className="hover:text-[var(--ws-text)] cursor-pointer">How to Play</button></li>
+                <li><button type="button" onClick={() => navClick('rules')} className="hover:text-[var(--ws-text)] cursor-pointer">Game Rules</button></li>
+                <li><button type="button" onClick={() => navClick('learning')} className="hover:text-[var(--ws-text)] cursor-pointer">Learning Centre</button></li>
+                <li><button type="button" onClick={() => navClick('themes')} className="hover:text-[var(--ws-text)] cursor-pointer inline-flex items-center gap-1"><Palette className="w-3 h-3" /> Themes</button></li>
+              </ul>
+            </div>
+            <div className="space-y-2">
+              <div className="font-semibold text-[var(--ws-text)]">Information</div>
+              <ul className="space-y-1.5 ws-muted">
+                <li><button type="button" onClick={() => navClick('about')} className="hover:text-[var(--ws-text)] cursor-pointer">About Word Switch</button></li>
+                <li><button type="button" onClick={() => navClick('help-centre')} className="hover:text-[var(--ws-text)] cursor-pointer">Help &amp; Support</button></li>
+                <li><button type="button" onClick={() => navClick('contact')} className="hover:text-[var(--ws-text)] cursor-pointer">Contact Us</button></li>
+                <li><button type="button" onClick={() => navClick('settings')} className="hover:text-[var(--ws-text)] cursor-pointer">Settings</button></li>
+              </ul>
+            </div>
+            <div className="space-y-2">
+              <div className="font-semibold text-[var(--ws-text)]">Legal</div>
+              <ul className="space-y-1.5 ws-muted">
+                <li><button type="button" onClick={() => navClick('privacy')} className="hover:text-[var(--ws-text)] cursor-pointer">Privacy Policy</button></li>
+                <li><button type="button" onClick={() => navClick('terms')} className="hover:text-[var(--ws-text)] cursor-pointer">Terms &amp; Conditions</button></li>
+                <li><button type="button" onClick={() => navClick('disclaimer')} className="hover:text-[var(--ws-text)] cursor-pointer">Disclaimer</button></li>
+              </ul>
+            </div>
+          </div>
+          <div className="pt-4 border-t border-[var(--ws-border-subtle)] flex flex-wrap items-center justify-between gap-2 text-[11px] ws-muted">
+            <span>© 2026 WORD SWITCH. All rights reserved.</span>
+            <span>Built for fair, educational word play.</span>
           </div>
         </div>
       </footer>

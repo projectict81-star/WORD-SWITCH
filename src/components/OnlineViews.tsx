@@ -123,17 +123,19 @@ export function OfflineSetupView({
           </label>
 
           <label className="space-y-1.5 text-sm">
-            <span className="ws-muted text-xs">Challenge timer</span>
+            <span className="ws-muted text-xs">Turn timer</span>
             <select
               value={timerSeconds ?? 'off'}
               onChange={(e) => setTimerSeconds(e.target.value === 'off' ? null : Number(e.target.value))}
               className="w-full h-11 px-3 rounded-xl ws-surface-2 border border-[var(--ws-border-subtle)]"
             >
               <option value="off">Untimed</option>
+              <option value="15">15 seconds</option>
               <option value="30">30 seconds</option>
               <option value="45">45 seconds</option>
               <option value="60">60 seconds</option>
-              <option value="90">90 seconds</option>
+              <option value="120">2 minutes</option>
+              <option value="300">5 minutes</option>
             </select>
           </label>
         </div>
@@ -249,8 +251,12 @@ export function PracticeSetupView({
               className="w-full h-11 px-3 rounded-xl ws-surface-2 border border-[var(--ws-border-subtle)]"
             >
               <option value="off">Untimed</option>
+              <option value="15">15 seconds</option>
               <option value="30">30 seconds</option>
+              <option value="45">45 seconds</option>
               <option value="60">60 seconds</option>
+              <option value="120">2 minutes</option>
+              <option value="300">5 minutes</option>
             </select>
           </label>
         </div>
@@ -527,9 +533,12 @@ export function OnlineLobbyView({
               onChange={(e) => setTimerSeconds(e.target.value === 'off' ? null : Number(e.target.value))}
               className="h-10 px-2.5 rounded-lg ws-surface-2 border border-[var(--ws-border-subtle)]"
             >
+              <option value="15">15s timer</option>
               <option value="30">30s timer</option>
               <option value="45">45s timer</option>
               <option value="60">60s timer</option>
+              <option value="120">2m timer</option>
+              <option value="300">5m timer</option>
               <option value="off">Untimed</option>
             </select>
           </div>

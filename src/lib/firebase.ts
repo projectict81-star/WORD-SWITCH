@@ -650,6 +650,34 @@ export async function submitReportRemote(
   }
 }
 
+export async function submitSupportMessageRemote(
+  uid: string,
+  payload: { name: string; email: string; category: string; description: string }
+): Promise<string> {
+  const id = makeSafeDocId(`sup_${Date.now()}_${uid.slice(0, 6)}`);
+  const path = `reports/${id}`;
+  const formattedDetails = [
+    payload.name.trim() ? `From: ${payload.name.trim().slice(0, 80)}` : 'From: (not provided)',
+    `Email: ${payload.email.trim().slice(0, 160)}`,
+    `Category: ${payload.category.slice(0, 32)}`,
+    '',
+    payload.description.trim().slice(0, 1500),
+  ].join('\n');
+  try {
+    await setDoc(doc(db, 'reports', id), {
+      reporterId: uid,
+      targetName: `Support:${payload.category}`.slice(0, 40),
+      reason: 'other',
+      details: formattedDetails,
+      status: 'open',
+      createdAt: serverTimestamp(),
+    });
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
 export async function addNotificationRemote(uid: string, notif: Omit<NotificationRecord, 'id' | 'createdAt'>): Promise<void> {
   const id = makeSafeDocId(`n_${Date.now()}_${Math.floor(Math.random() * 999)}`);
   const path = `users/${uid}/notifications/${id}`;

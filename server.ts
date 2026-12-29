@@ -86,6 +86,7 @@ const rooms = new Map<string, RoomState>();
 const roomSockets = new Map<string, Map<string, WebSocket>>(); // code -> playerId -> ws
 const processedMoveIds = new Map<string, Set<string>>(); // code -> set of moveIds
 const challengeTimers = new Map<string, NodeJS.Timeout>();
+const turnTimers = new Map<string, NodeJS.Timeout>();
 const disconnectTimers = new Map<string, NodeJS.Timeout>(); // `${code}:${playerId}` -> timer
 const lastMoveTimestamps = new Map<string, number>(); // `${code}:${playerId}` -> ms
 const socketMeta = new WeakMap<
@@ -106,8 +107,16 @@ interface QueueEntry {
 }
 let matchmakingQueue: QueueEntry[] = [];
 
-// Audit log for abuse/reports (bounded in-memory ring)
+// Audit log for abuse/reports and support messages (bounded in-memory rings)
 const auditReports: Array<{ id: string; targetName: string; reason: string; details: string; createdAt: number }> = [];
+const supportMessages: Array<{
+  id: string;
+  name: string;
+  email: string;
+  category: string;
+  description: string;
+  createdAt: number;
+}> = [];
 
 function generateRoomCode(): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -142,6 +151,48 @@ function clearChallengeTimer(code: string) {
     clearTimeout(t);
     challengeTimers.delete(code);
   }
+}
+
+function clearTurnTimer(code: string) {
+  const t = turnTimers.get(code);
+  if (t) {
+    clearTimeout(t);
+    turnTimers.delete(code);
+  }
+}
+
+function expireRoomTurnIfDue(room: RoomState): boolean {
+  if (room.status !== 'playing' || !room.turnDeadline) return false;
+  if (Date.now() < room.turnDeadline) return false;
+  const loser = room.players.find((p) => p.id === room.currentTurnPlayerId);
+  const winner = room.players.find((p) => p.id !== room.currentTurnPlayerId);
+  finishRoom(room, {
+    winnerId: winner?.id || null,
+    winnerName: winner?.name || null,
+    resultType: winner ? 'win' : 'draw',
+    endReason: loser
+      ? `TIME'S UP! ${loser.name} ran out of time.${winner ? ` ${winner.name} wins.` : ''}`
+      : "TIME'S UP! The match timer expired.",
+  });
+  return true;
+}
+
+function scheduleTurnTimer(room: RoomState) {
+  clearTurnTimer(room.code);
+  if (room.status !== 'playing' || !room.turnDeadline) return;
+  const expectedDeadline = room.turnDeadline;
+  const delayMs = Math.max(0, expectedDeadline - Date.now());
+  const code = room.code;
+  const timer = setTimeout(() => {
+    const liveRoom = rooms.get(code);
+    if (!liveRoom || liveRoom.status !== 'playing' || liveRoom.turnDeadline !== expectedDeadline) return;
+    if (Date.now() < expectedDeadline) {
+      scheduleTurnTimer(liveRoom);
+      return;
+    }
+    expireRoomTurnIfDue(liveRoom);
+  }, delayMs);
+  turnTimers.set(code, timer);
 }
 
 function clearDisconnectTimer(code: string, playerId: string) {
@@ -210,6 +261,7 @@ function scheduleRoomCleanup() {
     const noConnections = (roomSockets.get(code)?.size || 0) === 0;
     if (idleAge > ROOM_TTL_MS || (room.status === 'finished' && noConnections && idleAge > 10 * 60 * 1000)) {
       clearChallengeTimer(code);
+      clearTurnTimer(code);
       rooms.delete(code);
       roomSockets.delete(code);
       processedMoveIds.delete(code);
@@ -223,6 +275,7 @@ function finishRoom(
   opts: { winnerId: string | null; winnerName: string | null; resultType: 'win' | 'draw' | 'cancelled'; endReason: string }
 ) {
   clearChallengeTimer(room.code);
+  clearTurnTimer(room.code);
   room.status = 'finished';
   room.winnerId = opts.winnerId;
   room.winnerName = opts.winnerName;
@@ -246,19 +299,23 @@ function finishRoom(
     type: 'room:finished',
     room,
     ratingDeltas,
+    serverTime: Date.now(),
   });
 }
 
 function tryStartRoom(room: RoomState) {
   if (room.status !== 'waiting') return;
   if (room.players.length === 2 && room.players.every((p) => p.ready && p.connected)) {
+    const now = Date.now();
     room.status = 'playing';
     room.currentTurnPlayerId = room.players[0].id;
-    room.turnDeadline = room.timerSeconds ? Date.now() + room.timerSeconds * 1000 : null;
-    room.updatedAt = Date.now();
+    room.turnDeadline = room.timerSeconds ? now + room.timerSeconds * 1000 : null;
+    room.updatedAt = now;
+    scheduleTurnTimer(room);
     broadcastRoom(room.code, {
       type: 'room:started',
       room,
+      serverTime: now,
     });
   }
 }
@@ -315,11 +372,12 @@ function tryPairMatchmaking() {
         connected: true,
         lastSeen: Date.now(),
       };
+      const now = Date.now();
       room.players = [pA, pB];
       room.status = 'playing';
       room.currentTurnPlayerId = pA.id;
-      room.turnDeadline = room.timerSeconds ? Date.now() + room.timerSeconds * 1000 : null;
-      room.updatedAt = Date.now();
+      room.turnDeadline = room.timerSeconds ? now + room.timerSeconds * 1000 : null;
+      room.updatedAt = now;
       const map = roomSockets.get(room.code)!;
       map.set(a.playerId, a.ws);
       map.set(b.playerId, b.ws);
@@ -329,8 +387,9 @@ function tryPairMatchmaking() {
       if (metaA) metaA.roomCode = room.code;
       if (metaB) metaB.roomCode = room.code;
 
-      sendJson(a.ws, { type: 'matchmaking:found', roomCode: room.code, opponent: pB, room });
-      sendJson(b.ws, { type: 'matchmaking:found', roomCode: room.code, opponent: pA, room });
+      scheduleTurnTimer(room);
+      sendJson(a.ws, { type: 'matchmaking:found', roomCode: room.code, opponent: pB, room, serverTime: now });
+      sendJson(b.ws, { type: 'matchmaking:found', roomCode: room.code, opponent: pA, room, serverTime: now });
       return;
     }
   }
@@ -462,6 +521,46 @@ app.post('/api/report', (req, res) => {
   auditReports.push(entry);
   if (auditReports.length > 200) auditReports.shift();
   res.status(201).json({ ok: true, id: entry.id });
+});
+
+app.post('/api/support', (req, res) => {
+  const ip = getClientIp(req);
+  if (!checkRateLimit(`sup:${ip}`, 5, 60_000)) {
+    res.status(429).json({ error: 'Too many submissions. Please wait a minute before trying again.' });
+    return;
+  }
+  const schema = z.object({
+    name: z.string().max(80).optional().default(''),
+    email: z.string().email().max(160),
+    category: z.enum([
+      'multiplayer',
+      'room-code',
+      'dictionary',
+      'timer',
+      'account',
+      'bug',
+      'feedback',
+      'privacy',
+      'other',
+    ]),
+    description: z.string().min(10).max(1500),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Please enter a valid email address and a clear message (at least 10 characters).' });
+    return;
+  }
+  const entry = {
+    id: crypto.randomUUID(),
+    name: parsed.data.name.trim(),
+    email: parsed.data.email.trim(),
+    category: parsed.data.category,
+    description: parsed.data.description.trim(),
+    createdAt: Date.now(),
+  };
+  supportMessages.push(entry);
+  if (supportMessages.length > 200) supportMessages.shift();
+  res.status(201).json({ ok: true, id: entry.id, deliveredTo: 'server_queue' });
 });
 
 app.get('/api/custom-words', (_req, res) => {
@@ -634,7 +733,7 @@ wss.on('connection', (ws) => {
         customCode: z.string().min(4).max(8).regex(/^[A-Za-z0-9]+$/).optional(),
         language: LANG_ENUM.default('en'),
         wordLength: z.number().int().min(3).max(7).default(4),
-        timerSeconds: z.number().int().min(15).max(180).nullable().default(45),
+        timerSeconds: z.number().int().min(15).max(300).nullable().default(45),
         isPrivate: z.boolean().default(true),
         startingWord: z.string().max(12).optional(),
       });
@@ -696,7 +795,7 @@ wss.on('connection', (ws) => {
         existingPlayer.name = meta.name;
         roomSockets.get(code)?.set(meta.playerId, ws);
         meta.roomCode = code;
-        broadcastRoom(code, { type: 'room:player_reconnected', playerId: meta.playerId, name: meta.name, room });
+        broadcastRoom(code, { type: 'room:player_reconnected', playerId: meta.playerId, name: meta.name, room, serverTime: Date.now() });
         return;
       }
 
@@ -744,7 +843,7 @@ wss.on('connection', (ws) => {
       p.lastSeen = Date.now();
       roomSockets.get(code)?.set(meta.playerId, ws);
       meta.roomCode = code;
-      broadcastRoom(code, { type: 'room:player_reconnected', playerId: meta.playerId, name: p.name, room });
+      broadcastRoom(code, { type: 'room:player_reconnected', playerId: meta.playerId, name: p.name, room, serverTime: Date.now() });
       return;
     }
 
@@ -796,6 +895,10 @@ wss.on('connection', (ws) => {
       const room = rooms.get(code);
       if (!room || room.status !== 'playing') {
         sendJson(ws, { type: 'game:move_rejected', message: 'Match is not accepting moves.' });
+        return;
+      }
+      if (expireRoomTurnIfDue(room)) {
+        sendJson(ws, { type: 'game:move_rejected', message: "TIME'S UP! Your turn timer expired." });
         return;
       }
       if (room.currentTurnPlayerId !== meta.playerId) {
@@ -850,14 +953,17 @@ wss.on('connection', (ws) => {
       room.usedWords.push(result.normalizedWord);
       room.currentWord = result.normalizedWord;
       const nextPlayer = room.players.find((p) => p.id !== meta.playerId) || room.players[0];
+      const now = Date.now();
       room.currentTurnPlayerId = nextPlayer.id;
-      room.turnDeadline = room.timerSeconds ? Date.now() + room.timerSeconds * 1000 : null;
-      room.updatedAt = Date.now();
+      room.turnDeadline = room.timerSeconds ? now + room.timerSeconds * 1000 : null;
+      room.updatedAt = now;
+      scheduleTurnTimer(room);
 
       broadcastRoom(code, {
         type: 'game:move_accepted',
         move,
         room,
+        serverTime: now,
       });
       return;
     }
@@ -866,6 +972,10 @@ wss.on('connection', (ws) => {
       const code = String(msg.roomCode || meta.roomCode || '').toUpperCase();
       const room = rooms.get(code);
       if (!room || room.status !== 'playing') return;
+      if (expireRoomTurnIfDue(room)) {
+        sendJson(ws, { type: 'game:move_rejected', message: "TIME'S UP! Your turn timer expired." });
+        return;
+      }
       if (room.currentTurnPlayerId !== meta.playerId) {
         sendJson(ws, { type: 'game:move_rejected', message: 'You can only declare stuck on your turn.' });
         return;
@@ -874,9 +984,11 @@ wss.on('connection', (ws) => {
       const responder = room.players.find((p) => p.id !== meta.playerId);
       if (!responder) return;
 
+      clearTurnTimer(code);
       const timerSec = room.timerSeconds || 45;
       const expiresAt = Date.now() + timerSec * 1000;
       room.status = 'challenge';
+      room.turnDeadline = null;
       room.challenge = {
         active: true,
         declaredById: meta.playerId,
@@ -915,6 +1027,19 @@ wss.on('connection', (ws) => {
       const code = String(msg.roomCode || meta.roomCode || '').toUpperCase();
       const room = rooms.get(code);
       if (!room || room.status !== 'challenge' || !room.challenge) return;
+      if (room.challenge.expiresAt && Date.now() >= room.challenge.expiresAt) {
+        clearChallengeTimer(code);
+        room.challenge.result = 'draw';
+        room.challenge.active = false;
+        finishRoom(room, {
+          winnerId: null,
+          winnerName: null,
+          resultType: 'draw',
+          endReason: `TIME'S UP! ${room.challenge.responderName} could not prove a valid word in time. Match ended in a draw.`,
+        });
+        sendJson(ws, { type: 'game:move_rejected', message: "TIME'S UP! The challenge timer expired." });
+        return;
+      }
       if (room.challenge.responderId !== meta.playerId) {
         sendJson(ws, { type: 'game:move_rejected', message: 'Only the opposing player may respond to this challenge.' });
         return;
@@ -1022,10 +1147,12 @@ wss.on('connection', (ws) => {
       room.endReason = null;
       // Rotate starter
       room.players.reverse();
+      const now = Date.now();
       room.currentTurnPlayerId = room.players[0]?.id || null;
-      room.turnDeadline = room.timerSeconds ? Date.now() + room.timerSeconds * 1000 : null;
-      room.updatedAt = Date.now();
-      broadcastRoom(code, { type: 'room:started', room });
+      room.turnDeadline = room.timerSeconds ? now + room.timerSeconds * 1000 : null;
+      room.updatedAt = now;
+      scheduleTurnTimer(room);
+      broadcastRoom(code, { type: 'room:started', room, serverTime: now });
       return;
     }
 

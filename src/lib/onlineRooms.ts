@@ -291,6 +291,32 @@ export async function submitFirestoreMove(opts: {
     if (room.status !== 'playing') return { ok: false, message: 'Match is not accepting moves.' };
     if (room.currentTurnPlayerId !== opts.player.id) return { ok: false, message: 'It is not your turn.' };
 
+    const now = Date.now();
+    if (room.turnDeadline && now >= room.turnDeadline) {
+      const loser = room.players.find((p) => p.id === room.currentTurnPlayerId);
+      const winner = room.players.find((p) => p.id !== room.currentTurnPlayerId);
+      const finished: RoomState = {
+        ...room,
+        status: 'finished',
+        winnerId: winner?.id || null,
+        winnerName: winner?.name || null,
+        resultType: winner ? 'win' : 'draw',
+      };
+      tx.update(ref, {
+        status: 'finished',
+        winnerId: winner?.id || null,
+        winnerName: winner?.name || null,
+        resultType: winner ? 'win' : 'draw',
+        endReason: loser
+          ? `TIME'S UP! ${loser.name} ran out of time.${winner ? ` ${winner.name} wins.` : ''}`
+          : "TIME'S UP! The match timer expired.",
+        ratingDeltas: computeDeltas(finished),
+        turnDeadline: null,
+        updatedAt: now,
+      });
+      return { ok: false, message: "TIME'S UP! Your turn timer expired." };
+    }
+
     const res = validateMove({
       currentWord: room.currentWord,
       candidate: opts.candidate,
@@ -300,7 +326,6 @@ export async function submitFirestoreMove(opts: {
     });
     if (!res.ok) return { ok: false, message: res.message };
 
-    const now = Date.now();
     const move: MoveRecord = {
       id: `mv_${now}_${Math.random().toString(36).slice(2, 6)}`,
       word: res.normalizedWord,
@@ -339,9 +364,31 @@ export async function declareFirestoreStuck(
     const responder = room.players.find((p) => p.id !== playerId);
     if (!responder) return;
     const now = Date.now();
+    if (room.turnDeadline && now >= room.turnDeadline) {
+      const loser = room.players.find((p) => p.id === room.currentTurnPlayerId);
+      const finished: RoomState = {
+        ...room,
+        status: 'finished',
+        winnerId: responder.id,
+        winnerName: responder.name,
+        resultType: 'win',
+      };
+      tx.update(ref, {
+        status: 'finished',
+        winnerId: responder.id,
+        winnerName: responder.name,
+        resultType: 'win',
+        endReason: `TIME'S UP! ${loser?.name || playerName} ran out of time. ${responder.name} wins.`,
+        ratingDeltas: computeDeltas(finished),
+        turnDeadline: null,
+        updatedAt: now,
+      });
+      return;
+    }
     const timerSec = room.timerSeconds || 45;
     tx.update(ref, {
       status: 'challenge',
+      turnDeadline: null,
       challenge: {
         active: true,
         declaredById: playerId,
@@ -356,6 +403,75 @@ export async function declareFirestoreStuck(
       },
       updatedAt: now,
     });
+  });
+}
+
+export async function expireFirestoreTurn(roomCode: string, expectedDeadline: number): Promise<boolean> {
+  const ref = doc(db, 'rooms', sanitizeRoomCode(roomCode));
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) return false;
+    const room = snap.data() as FirestoreRoomDoc;
+    if (room.status !== 'playing') return false;
+    if (!room.turnDeadline || room.turnDeadline !== expectedDeadline) return false;
+    const now = Date.now();
+    if (now < room.turnDeadline) return false;
+
+    const loser = room.players.find((p) => p.id === room.currentTurnPlayerId);
+    const winner = room.players.find((p) => p.id !== room.currentTurnPlayerId);
+    const finished: RoomState = {
+      ...room,
+      status: 'finished',
+      winnerId: winner?.id || null,
+      winnerName: winner?.name || null,
+      resultType: winner ? 'win' : 'draw',
+    };
+    tx.update(ref, {
+      status: 'finished',
+      winnerId: winner?.id || null,
+      winnerName: winner?.name || null,
+      resultType: winner ? 'win' : 'draw',
+      endReason: loser
+        ? `TIME'S UP! ${loser.name} ran out of time.${winner ? ` ${winner.name} wins.` : ''}`
+        : "TIME'S UP! The match timer expired.",
+      ratingDeltas: computeDeltas(finished),
+      turnDeadline: null,
+      updatedAt: now,
+    });
+    return true;
+  });
+}
+
+export async function expireFirestoreChallenge(roomCode: string, expectedExpiresAt: number): Promise<boolean> {
+  const ref = doc(db, 'rooms', sanitizeRoomCode(roomCode));
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) return false;
+    const room = snap.data() as FirestoreRoomDoc;
+    if (room.status !== 'challenge' || !room.challenge) return false;
+    if (!room.challenge.expiresAt || room.challenge.expiresAt !== expectedExpiresAt) return false;
+    const now = Date.now();
+    if (now < room.challenge.expiresAt) return false;
+
+    const finished: RoomState = {
+      ...room,
+      status: 'finished',
+      winnerId: null,
+      winnerName: null,
+      resultType: 'draw',
+    };
+    tx.update(ref, {
+      status: 'finished',
+      challenge: { ...room.challenge, active: false, result: 'draw' },
+      winnerId: null,
+      winnerName: null,
+      resultType: 'draw',
+      endReason: `TIME'S UP! ${room.challenge.responderName} could not prove a valid word in time. Match ended in a draw.`,
+      ratingDeltas: computeDeltas(finished),
+      turnDeadline: null,
+      updatedAt: now,
+    });
+    return true;
   });
 }
 
@@ -376,6 +492,28 @@ export async function submitFirestoreProof(opts: {
     if (room.challenge.responderId !== opts.player.id) {
       return { ok: false, message: 'Only the opposing player may respond.' };
     }
+    const now = Date.now();
+    if (room.challenge.expiresAt && now >= room.challenge.expiresAt) {
+      const finished: RoomState = {
+        ...room,
+        status: 'finished',
+        winnerId: null,
+        winnerName: null,
+        resultType: 'draw',
+      };
+      tx.update(ref, {
+        status: 'finished',
+        challenge: { ...room.challenge, active: false, result: 'draw' },
+        winnerId: null,
+        winnerName: null,
+        resultType: 'draw',
+        endReason: `TIME'S UP! ${room.challenge.responderName} could not prove a valid word in time. Match ended in a draw.`,
+        ratingDeltas: computeDeltas(finished),
+        turnDeadline: null,
+        updatedAt: now,
+      });
+      return { ok: false, message: "TIME'S UP! The challenge timer expired." };
+    }
     const res = validateMove({
       currentWord: room.challenge.targetWord,
       candidate: opts.candidate,
@@ -384,8 +522,6 @@ export async function submitFirestoreProof(opts: {
       customWords: opts.customWords,
     });
     if (!res.ok) return { ok: false, message: res.message };
-
-    const now = Date.now();
     const proofMove: MoveRecord = {
       id: `pf_${now}_${Math.random().toString(36).slice(2, 6)}`,
       word: res.normalizedWord,

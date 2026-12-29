@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://projectict81-star.github.io/WORD-SWITCH/sitemap.xml

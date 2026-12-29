@@ -36,7 +36,16 @@ export type ScreenId =
   | 'themes'
   | 'profile'
   | 'settings'
-  | 'help';
+  | 'help'
+  | 'about'
+  | 'how-to-play'
+  | 'rules'
+  | 'help-centre'
+  | 'privacy'
+  | 'terms'
+  | 'disclaimer'
+  | 'contact'
+  | 'learning';
 
 export interface LanguageMeta {
   code: LanguageCode;
@@ -292,6 +301,7 @@ export interface ActiveGameSession {
   ];
   currentPlayerIndex: 0 | 1;
   timerSeconds: number | null;
+  turnDeadline?: number | null;
   difficulty?: BotDifficulty;
   challenge: ChallengeState | null;
   status: 'playing' | 'challenge' | 'finished';

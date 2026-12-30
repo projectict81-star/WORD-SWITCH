@@ -4,25 +4,52 @@ import {
   Calendar,
   Check,
   Flag,
+  Gamepad2,
+  MoreVertical,
   Plus,
+  RefreshCw,
+  Search,
   Share2,
   Trophy,
   UserMinus,
   UserPlus,
-  X,
 } from 'lucide-react';
 import type {
   ButtonStyle,
   DailyChallengeState,
   DailyEntry,
-  FriendRequestRecord,
+  FriendListItem,
   LanguageCode,
   PublicProfile,
   TournamentRecord,
 } from '../shared/types.ts';
 import { LANGUAGE_LIST, WORD_LENGTH_TIERS } from '../shared/wordEngine.ts';
 import { GENERATED_ASSETS } from '../lib/themes.ts';
+import { timestampToMs } from '../lib/firebase.ts';
 import { Avatar, getButtonRadiusClass, Modal, WordTiles } from './ui/Primitives.tsx';
+
+const ONLINE_STALE_MS = 15 * 60_000;
+
+function resolveOnlineState(isOnline?: boolean, lastSeenRaw?: unknown): { online: boolean; lastSeenMs: number | null } {
+  const lastSeenMs = timestampToMs(lastSeenRaw);
+  const online = Boolean(isOnline) && (!lastSeenMs || Date.now() - lastSeenMs < ONLINE_STALE_MS);
+  return { online, lastSeenMs };
+}
+
+function formatLastSeen(lastSeenMs: number | null, online: boolean): string {
+  if (online) return 'Online';
+  if (!lastSeenMs) return 'Offline';
+  const diffSec = Math.max(0, Math.floor((Date.now() - lastSeenMs) / 1000));
+  if (diffSec < 60) return 'Last seen just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `Last seen ${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `Last seen ${diffHr}h ago`;
+  const diffDays = Math.floor(diffHr / 24);
+  if (diffDays === 1) return 'Last seen yesterday';
+  if (diffDays < 30) return `Last seen ${diffDays}d ago`;
+  return `Last seen ${new Date(lastSeenMs).toLocaleDateString()}`;
+}
 
 export function DailyChallengeView({
   daily,
@@ -193,7 +220,7 @@ export function LeaderboardsView({
   friendIds,
   dailyEntries,
   tournaments,
-  onSendFriendRequest,
+  onAddFriend,
   onOpenReport,
 }: {
   profiles: PublicProfile[];
@@ -201,10 +228,11 @@ export function LeaderboardsView({
   friendIds: string[];
   dailyEntries: DailyEntry[];
   tournaments: TournamentRecord[];
-  onSendFriendRequest: (target: PublicProfile) => void;
+  onAddFriend: (target: PublicProfile) => Promise<void> | void;
   onOpenReport: (targetName: string) => void;
 }) {
   const [tab, setTab] = useState<'global' | 'friends' | 'country' | 'weekly' | 'monthly' | 'daily' | 'tournament'>('global');
+  const [busyUid, setBusyUid] = useState<string | null>(null);
 
   const tabs: { id: typeof tab; label: string }[] = [
     { id: 'global', label: 'Global' },
@@ -330,14 +358,27 @@ export function LeaderboardsView({
                         <td className="py-3 px-4 text-right">
                           {!isSelf && (
                             <div className="inline-flex items-center gap-1.5">
-                              {!isFriend && (
+                              {isFriend ? (
+                                <span className="px-2.5 h-8 rounded-lg ws-surface-2 border border-[var(--ws-accent)] text-[11px] font-semibold ws-accent-text inline-flex items-center gap-1">
+                                  <Check className="w-3 h-3" /> Friends
+                                </span>
+                              ) : (
                                 <button
                                   type="button"
-                                  onClick={() => onSendFriendRequest(p)}
+                                  disabled={busyUid === p.uid}
+                                  onClick={async () => {
+                                    setBusyUid(p.uid);
+                                    try {
+                                      await onAddFriend(p);
+                                    } finally {
+                                      setBusyUid((prev) => (prev === p.uid ? null : prev));
+                                    }
+                                  }}
                                   title="Add friend"
-                                  className="w-8 h-8 rounded-lg ws-surface-2 border flex items-center justify-center hover:border-[var(--ws-accent)] cursor-pointer"
+                                  className="px-2.5 h-8 rounded-lg ws-accent-bg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
                                 >
-                                  <UserPlus className="w-3.5 h-3.5" />
+                                  <UserPlus className="w-3 h-3" />
+                                  <span>{busyUid === p.uid ? 'Adding…' : 'Add Friend'}</span>
                                 </button>
                               )}
                               <button
@@ -367,159 +408,296 @@ export function LeaderboardsView({
 export function FriendsView({
   currentProfile,
   allProfiles,
+  friends,
   friendIds,
   blockedIds,
-  requests,
   isSignedIn,
   onSignInPrompt,
-  onSendRequest,
-  onRespondRequest,
+  onAddFriend,
   onRemoveFriend,
+  onInviteFriend,
+  onRefreshPlayers,
   onToggleBlock,
   onOpenReport,
 }: {
   currentProfile: PublicProfile;
   allProfiles: PublicProfile[];
+  friends: FriendListItem[];
   friendIds: string[];
   blockedIds: string[];
-  requests: FriendRequestRecord[];
   isSignedIn: boolean;
   onSignInPrompt: () => void;
-  onSendRequest: (target: PublicProfile) => void;
-  onRespondRequest: (id: string, status: 'accepted' | 'rejected') => void;
-  onRemoveFriend: (uid: string) => void;
+  onAddFriend: (target: PublicProfile) => Promise<void> | void;
+  onRemoveFriend: (friendUid: string, friendName: string) => Promise<void> | void;
+  onInviteFriend: (friend: FriendListItem) => Promise<void> | void;
+  onRefreshPlayers?: () => Promise<void> | void;
   onToggleBlock: (uid: string) => void;
   onOpenReport: (name: string) => void;
 }) {
   const [search, setSearch] = useState('');
-  const incoming = requests.filter((r) => r.toUid === currentProfile.uid && r.status === 'pending');
-  const friends = allProfiles.filter((p) => friendIds.includes(p.uid));
+  const [busyAddUid, setBusyAddUid] = useState<string | null>(null);
+  const [busyRemoveUid, setBusyRemoveUid] = useState<string | null>(null);
+  const [busyInviteUid, setBusyInviteUid] = useState<string | null>(null);
+  const [openMenuUid, setOpenMenuUid] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const normalizedSearch = search.trim().toLowerCase();
   const discover = allProfiles.filter(
     (p) =>
       p.uid !== currentProfile.uid &&
-      !friendIds.includes(p.uid) &&
-      (!search.trim() || p.username.toLowerCase().includes(search.toLowerCase()))
+      (!normalizedSearch || p.username.toLowerCase().includes(normalizedSearch))
   );
+
+  const handleRefresh = async () => {
+    if (!onRefreshPlayers || refreshing) return;
+    setRefreshing(true);
+    try {
+      await onRefreshPlayers();
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
       <div className="space-y-1">
-        <h2 className="text-2xl font-display font-bold">Friends & Safety</h2>
-        <p className="text-sm ws-muted">Manage friend requests, compare ratings, block users, or report misconduct.</p>
+        <h2 className="text-2xl font-display font-bold">Friends</h2>
+        <p className="text-sm ws-muted">
+          Add players instantly, see who is online, invite friends to play Word Switch, and manage your list.
+        </p>
       </div>
 
       {!isSignedIn && (
         <div className="ws-surface border rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
-          <p className="text-sm ws-muted">Sign in with Google to sync friend requests and challenge players across devices.</p>
-          <button type="button" onClick={onSignInPrompt} className="ws-accent-bg px-4 py-2 rounded-xl text-sm font-semibold cursor-pointer">
+          <p className="text-sm ws-muted">
+            Sign in with Google to add friends instantly, see real-time online status, and sync your list across devices.
+          </p>
+          <button
+            type="button"
+            onClick={onSignInPrompt}
+            className="ws-accent-bg px-4 py-2 rounded-xl text-sm font-semibold cursor-pointer"
+          >
             Sign in with Google
           </button>
         </div>
       )}
 
-      {incoming.length > 0 && (
-        <div className="ws-surface border rounded-2xl p-5 space-y-3">
-          <h3 className="text-sm font-display font-semibold">Incoming Requests ({incoming.length})</h3>
-          {incoming.map((r) => {
-            const sender = allProfiles.find((p) => p.uid === r.fromUid);
-            return (
-              <div key={r.id} className="ws-surface-2 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Avatar avatarId={sender?.avatarId || 'obsidian-w'} name={r.fromUsername} size={32} />
-                  <span className="text-sm font-medium truncate">{r.fromUsername}</span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onRespondRequest(r.id, 'accepted')}
-                    className="px-3 py-1.5 rounded-lg ws-accent-bg text-xs font-semibold flex items-center gap-1 cursor-pointer"
-                  >
-                    <Check className="w-3.5 h-3.5" /> Accept
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onRespondRequest(r.id, 'rejected')}
-                    className="px-3 py-1.5 rounded-lg ws-surface border text-xs ws-muted flex items-center gap-1 cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" /> Decline
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+      {/* Your Friends List */}
+      <div className="ws-surface border rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-display font-semibold">
+            Your Friends ({friends.length})
+          </h3>
+          {onRefreshPlayers && (
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={refreshing}
+              className="px-2.5 h-8 rounded-lg ws-surface-2 border text-xs ws-muted hover:text-[var(--ws-text)] flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
+          )}
         </div>
-      )}
 
-      <div className="ws-surface border rounded-2xl p-5 space-y-4">
-        <h3 className="text-sm font-display font-semibold">Your Friends ({friends.length})</h3>
         {friends.length === 0 ? (
-          <p className="text-sm ws-muted">No friends added yet. Search below or send requests from the leaderboard.</p>
+          <p className="text-sm ws-muted">
+            No friends added yet. Search for a player below and press <strong>Add Friend</strong> to connect immediately.
+          </p>
         ) : (
-          <div className="space-y-2">
-            {friends.map((f) => (
-              <div key={f.uid} className="ws-surface-2 rounded-xl p-3 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <Avatar avatarId={f.avatarId} name={f.username} size={36} />
-                  <div>
-                    <div className="text-sm font-semibold">{f.username}</div>
-                    <div className="text-xs ws-muted font-mono-num">Rating {f.rating} · {f.wins} wins</div>
+          <div className="space-y-2.5">
+            {friends.map((f) => {
+              const menuOpen = openMenuUid === f.uid;
+              return (
+                <div
+                  key={f.pairId}
+                  className="ws-surface-2 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 relative"
+                >
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="relative shrink-0">
+                      <Avatar avatarId={f.avatarId} name={f.username} size={42} />
+                      <span
+                        title={f.isOnline ? 'Online' : 'Offline'}
+                        className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full ring-2 ring-[var(--ws-surface-2)] ${
+                          f.isOnline ? 'bg-emerald-400' : 'bg-zinc-500'
+                        }`}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold truncate">{f.username}</div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                        <span className={f.isOnline ? 'text-emerald-400 font-medium' : 'ws-muted'}>
+                          {formatLastSeen(f.lastSeenMs, f.isOnline)}
+                        </span>
+                        <span className="ws-muted">·</span>
+                        <span className="ws-muted font-mono-num">
+                          Rating {f.rating} · {f.wins} wins
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={busyInviteUid === f.uid || !isSignedIn}
+                      onClick={async () => {
+                        setBusyInviteUid(f.uid);
+                        try {
+                          await onInviteFriend(f);
+                        } finally {
+                          setBusyInviteUid((prev) => (prev === f.uid ? null : prev));
+                        }
+                      }}
+                      className="px-3 h-9 rounded-lg ws-accent-bg text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                    >
+                      <Gamepad2 className="w-3.5 h-3.5" />
+                      <span>{busyInviteUid === f.uid ? 'Inviting…' : 'Invite'}</span>
+                    </button>
+
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setOpenMenuUid(menuOpen ? null : f.uid)}
+                        aria-label={`Manage ${f.username}`}
+                        title="Manage friend"
+                        className="w-9 h-9 rounded-lg ws-surface border flex items-center justify-center ws-muted hover:text-[var(--ws-text)] cursor-pointer"
+                      >
+                        <MoreVertical className="w-4 h-4" />
+                      </button>
+
+                      {menuOpen && (
+                        <div className="absolute right-0 mt-1.5 w-44 ws-surface border rounded-xl shadow-xl z-20 p-1 space-y-0.5">
+                          <button
+                            type="button"
+                            disabled={busyRemoveUid === f.uid}
+                            onClick={async () => {
+                              setBusyRemoveUid(f.uid);
+                              setOpenMenuUid(null);
+                              try {
+                                await onRemoveFriend(f.uid, f.username);
+                              } finally {
+                                setBusyRemoveUid((prev) => (prev === f.uid ? null : prev));
+                              }
+                            }}
+                            className="w-full px-3 py-2 rounded-lg text-left text-xs font-semibold text-[var(--ws-danger)] hover:bg-[var(--ws-surface-2)] flex items-center gap-2 cursor-pointer"
+                          >
+                            <UserMinus className="w-3.5 h-3.5" />
+                            <span>{busyRemoveUid === f.uid ? 'Removing…' : 'Remove Friend'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuUid(null);
+                              onOpenReport(f.username);
+                            }}
+                            className="w-full px-3 py-2 rounded-lg text-left text-xs ws-muted hover:bg-[var(--ws-surface-2)] hover:text-[var(--ws-text)] flex items-center gap-2 cursor-pointer"
+                          >
+                            <Flag className="w-3.5 h-3.5" />
+                            <span>Report Player</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => onRemoveFriend(f.uid)} className="w-8 h-8 rounded-lg ws-surface border flex items-center justify-center ws-muted hover:text-[var(--ws-danger)] cursor-pointer" title="Remove friend">
-                    <UserMinus className="w-4 h-4" />
-                  </button>
-                  <button type="button" onClick={() => onOpenReport(f.username)} className="w-8 h-8 rounded-lg ws-surface border flex items-center justify-center ws-muted hover:text-[var(--ws-danger)] cursor-pointer" title="Report">
-                    <Flag className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
 
-      <div className="ws-surface border rounded-2xl p-5 space-y-4">
+      {/* Find Players */}
+      <div className="ws-surface border rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-sm font-display font-semibold">Find Players</h3>
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search username"
-            className="h-9 px-3 rounded-lg ws-surface-2 border border-[var(--ws-border-subtle)] text-sm"
-          />
+          <div className="relative w-full sm:w-64">
+            <Search className="w-4 h-4 ws-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search username"
+              className="w-full h-9 pl-9 pr-3 rounded-lg ws-surface-2 border border-[var(--ws-border-subtle)] text-sm"
+            />
+          </div>
         </div>
+
         {discover.length === 0 ? (
           <p className="text-sm ws-muted">No matching public players found yet.</p>
         ) : (
-          <div className="space-y-2">
-            {discover.slice(0, 12).map((p) => {
+          <div className="space-y-2.5">
+            {discover.slice(0, 20).map((p) => {
               const blocked = blockedIds.includes(p.uid);
+              const isFriend = friendIds.includes(p.uid);
+              const { online, lastSeenMs } = resolveOnlineState(p.isOnline, p.lastSeen);
+              const isAdding = busyAddUid === p.uid;
               return (
-                <div key={p.uid} className="ws-surface-2 rounded-xl p-3 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <Avatar avatarId={p.avatarId} name={p.username} size={36} />
-                    <div>
-                      <div className="text-sm font-semibold">{p.username}</div>
-                      <div className="text-xs ws-muted font-mono-num">Rating {p.rating} · Level {p.level}</div>
+                <div
+                  key={p.uid}
+                  className="ws-surface-2 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="relative shrink-0">
+                      <Avatar avatarId={p.avatarId} name={p.username} size={40} />
+                      <span
+                        title={online ? 'Online' : 'Offline'}
+                        className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full ring-2 ring-[var(--ws-surface-2)] ${
+                          online ? 'bg-emerald-400' : 'bg-zinc-500'
+                        }`}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold truncate">{p.username}</div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                        <span className={online ? 'text-emerald-400 font-medium' : 'ws-muted'}>
+                          {formatLastSeen(lastSeenMs, online)}
+                        </span>
+                        <span className="ws-muted">·</span>
+                        <span className="ws-muted font-mono-num">
+                          Rating {p.rating} · Level {p.level}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+
+                  <div className="flex items-center gap-2 shrink-0">
                     {!blocked && (
-                      <button
-                        type="button"
-                        onClick={() => onSendRequest(p)}
-                        className="px-3 py-1.5 rounded-lg ws-accent-bg text-xs font-semibold cursor-pointer"
-                      >
-                        Add
-                      </button>
+                      isFriend ? (
+                        <button
+                          type="button"
+                          disabled
+                          className="px-3 h-9 rounded-lg ws-surface border border-[var(--ws-accent)] text-xs font-semibold ws-accent-text flex items-center gap-1.5 cursor-default"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>FRIENDS</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isAdding || !isSignedIn}
+                          onClick={async () => {
+                            if (isAdding || isFriend) return;
+                            setBusyAddUid(p.uid);
+                            try {
+                              await onAddFriend(p);
+                            } finally {
+                              setBusyAddUid((prev) => (prev === p.uid ? null : prev));
+                            }
+                          }}
+                          className="px-3 h-9 rounded-lg ws-accent-bg text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                        >
+                          <UserPlus className="w-3.5 h-3.5" />
+                          <span>{isAdding ? 'Adding…' : 'ADD FRIEND'}</span>
+                        </button>
+                      )
                     )}
                     <button
                       type="button"
                       onClick={() => onToggleBlock(p.uid)}
-                      className={`px-3 py-1.5 rounded-lg ws-surface border text-xs flex items-center gap-1 cursor-pointer ${
-                        blocked ? 'text-[var(--ws-danger)]' : 'ws-muted'
+                      className={`px-3 h-9 rounded-lg ws-surface border text-xs flex items-center gap-1 cursor-pointer ${
+                        blocked ? 'text-[var(--ws-danger)]' : 'ws-muted hover:text-[var(--ws-text)]'
                       }`}
                     >
                       <Ban className="w-3.5 h-3.5" />

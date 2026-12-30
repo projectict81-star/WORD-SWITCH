@@ -10,8 +10,10 @@ import {
   getFirestore,
   increment,
   limit,
+  onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -20,7 +22,7 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 import type {
   DailyEntry,
-  FriendRequestRecord,
+  FriendshipRecord,
   LanguageCode,
   MatchSummary,
   NotificationRecord,
@@ -572,59 +574,174 @@ export async function joinTournamentRemote(tournamentId: string, uid: string, pr
   }
 }
 
-export async function loadFriendRequestsRemote(uid: string): Promise<FriendRequestRecord[]> {
-  const path = 'friendRequests';
-  try {
-    const qIn = query(collection(db, path), where('toUid', '==', uid), limit(30));
-    const qOut = query(collection(db, path), where('fromUid', '==', uid), limit(30));
-    const [inSnap, outSnap] = await Promise.all([getDocs(qIn), getDocs(qOut)]);
-    const map = new Map<string, FriendRequestRecord>();
-    for (const d of [...inSnap.docs, ...outSnap.docs]) {
-      const data = d.data();
-      map.set(d.id, {
-        id: d.id,
-        fromUid: data.fromUid,
-        toUid: data.toUid,
-        fromUsername: data.fromUsername,
-        toUsername: data.toUsername,
-        status: data.status,
-        createdAt: data.createdAt?.toMillis?.() || Date.now(),
-      });
+export function makeFriendshipPairId(uid1: string, uid2: string): string {
+  const a = uid1.trim();
+  const b = uid2.trim();
+  const [userA, userB] = a < b ? [a, b] : [b, a];
+  return `${userA}__${userB}`;
+}
+
+export function timestampToMs(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) return value;
+  if (value && typeof value === 'object') {
+    const asTs = value as { toMillis?: () => number; seconds?: number };
+    if (typeof asTs.toMillis === 'function') {
+      const ms = asTs.toMillis();
+      return Number.isFinite(ms) && ms > 0 ? ms : null;
     }
-    return Array.from(map.values());
+    if (typeof asTs.seconds === 'number') {
+      return asTs.seconds * 1000;
+    }
+  }
+  return null;
+}
+
+export async function addFriendInstantRemote(
+  from: PublicProfile,
+  to: PublicProfile
+): Promise<{ status: 'added' | 'already_friends'; pairId: string }> {
+  if (!from.uid || !to.uid) {
+    throw new Error('Missing player account information.');
+  }
+  if (from.uid === to.uid) {
+    throw new Error('You cannot add yourself as a friend.');
+  }
+  if (!isValidFirestoreId(from.uid) || !isValidFirestoreId(to.uid)) {
+    throw new Error('Invalid player identifier.');
+  }
+  const [first, second] = from.uid < to.uid ? [from, to] : [to, from];
+  const pairId = `${first.uid}__${second.uid}`;
+  const path = `friendships/${pairId}`;
+  const ref = doc(db, 'friendships', pairId);
+
+  const safeName = (raw: string) => raw.replace(/\s+/g, ' ').trim().slice(0, 24) || 'Player';
+  const safeAvatar = (raw: string) => raw.trim().slice(0, 40) || 'emerald-fox';
+
+  try {
+    const result = await runTransaction(db, async (tx) => {
+      const existing = await tx.get(ref);
+      if (existing.exists()) {
+        return 'already_friends' as const;
+      }
+      tx.set(ref, {
+        pairId,
+        userIds: [first.uid, second.uid],
+        userA: first.uid,
+        userB: second.uid,
+        userAName: safeName(first.username),
+        userAAvatarId: safeAvatar(first.avatarId),
+        userBName: safeName(second.username),
+        userBAvatarId: safeAvatar(second.avatarId),
+        addedBy: from.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      return 'added' as const;
+    });
+    return { status: result, pairId };
   } catch (err) {
-    handleFirestoreError(err, OperationType.LIST, path);
+    handleFirestoreError(err, OperationType.WRITE, path);
   }
 }
 
-export async function sendFriendRequestRemote(from: PublicProfile, to: PublicProfile): Promise<void> {
-  const id = makeSafeDocId(`fr_${from.uid.slice(0, 10)}_${to.uid.slice(0, 10)}`);
-  const path = `friendRequests/${id}`;
+export async function removeFriendRemote(myUid: string, friendUid: string): Promise<void> {
+  if (!myUid || !friendUid || myUid === friendUid) return;
+  const pairId = makeFriendshipPairId(myUid, friendUid);
+  const path = `friendships/${pairId}`;
   try {
-    await setDoc(doc(db, 'friendRequests', id), {
-      fromUid: from.uid,
-      toUid: to.uid,
-      fromUsername: from.username.slice(0, 24),
-      toUsername: to.username.slice(0, 24),
-      status: 'pending',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    await deleteDoc(doc(db, 'friendships', pairId));
   } catch (err) {
-    handleFirestoreError(err, OperationType.CREATE, path);
+    handleFirestoreError(err, OperationType.DELETE, path);
   }
 }
 
-export async function respondFriendRequestRemote(requestId: string, status: 'accepted' | 'rejected'): Promise<void> {
-  const safeId = makeSafeDocId(requestId);
-  const path = `friendRequests/${safeId}`;
+export function subscribeFriendshipsRemote(
+  uid: string,
+  onUpdate: (items: FriendshipRecord[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const path = 'friendships';
+  const q = query(collection(db, path), where('userIds', 'array-contains', uid), limit(100));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: FriendshipRecord[] = snap.docs
+        .map((d) => {
+          const data = d.data();
+          const pairIds = Array.isArray(data.userIds) ? data.userIds : [];
+          if (pairIds.length !== 2) return null;
+          return {
+            pairId: String(data.pairId || d.id),
+            userIds: [String(pairIds[0]), String(pairIds[1])] as [string, string],
+            userA: String(data.userA || pairIds[0]),
+            userB: String(data.userB || pairIds[1]),
+            userAName: String(data.userAName || 'Player'),
+            userAAvatarId: String(data.userAAvatarId || 'emerald-fox'),
+            userBName: String(data.userBName || 'Player'),
+            userBAvatarId: String(data.userBAvatarId || 'emerald-fox'),
+            addedBy: String(data.addedBy || ''),
+            createdAt: timestampToMs(data.createdAt) || Date.now(),
+            updatedAt: timestampToMs(data.updatedAt) || Date.now(),
+          };
+        })
+        .filter((x): x is FriendshipRecord => x !== null)
+        .sort((a, b) => b.createdAt - a.createdAt);
+      onUpdate(items);
+    },
+    (err) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'permission-denied' || msg.includes('Missing or insufficient permissions')) {
+        console.warn(`Firestore friendships read blocked. Deploy firestore.rules for ${firebaseConfig.projectId}.`);
+        onUpdate([]);
+        return;
+      }
+      if (onError) {
+        onError(err);
+      } else {
+        handleFirestoreError(err, OperationType.LIST, path);
+      }
+    }
+  );
+}
+
+export async function loadFriendProfilesRemote(uids: string[]): Promise<PublicProfile[]> {
+  const unique = Array.from(new Set(uids.filter((u) => isValidFirestoreId(u)))).slice(0, 50);
+  if (unique.length === 0) return [];
+  const results = await Promise.all(
+    unique.map(async (uid) => {
+      try {
+        const snap = await getDoc(doc(db, 'publicProfiles', uid));
+        return snap.exists() ? ({ ...(snap.data() as PublicProfile), uid: snap.id }) : null;
+      } catch {
+        return null;
+      }
+    })
+  );
+  return results.filter((p): p is PublicProfile => p !== null);
+}
+
+export async function setPresenceRemote(uid: string, isOnline: boolean): Promise<void> {
+  if (!uid || !isValidFirestoreId(uid)) return;
   try {
-    await updateDoc(doc(db, 'friendRequests', safeId), {
-      status,
+    await updateDoc(doc(db, 'publicProfiles', uid), {
+      isOnline,
+      lastSeen: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-  } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, path);
+  } catch {
+    // Presence updates are best-effort and must never break gameplay or sign-out
+  }
+}
+
+export async function deleteAllUserFriendshipsRemote(uid: string): Promise<void> {
+  if (!uid) return;
+  try {
+    const q = query(collection(db, 'friendships'), where('userIds', 'array-contains', uid), limit(100));
+    const snap = await getDocs(q);
+    await Promise.all(snap.docs.map((d) => deleteDoc(d.ref).catch(() => {})));
+  } catch {
+    // Best-effort cleanup during account deletion
   }
 }
 

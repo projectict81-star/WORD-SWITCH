@@ -170,6 +170,8 @@ export interface PublicProfile {
   level: number;
   showCountry: boolean;
   showStats: boolean;
+  isOnline?: boolean;
+  lastSeen?: unknown;
   updatedAt?: unknown;
 }
 
@@ -260,14 +262,31 @@ export interface NotificationRecord {
   createdAt: number;
 }
 
-export interface FriendRequestRecord {
-  id: string;
-  fromUid: string;
-  toUid: string;
-  fromUsername: string;
-  toUsername: string;
-  status: 'pending' | 'accepted' | 'rejected';
+export interface FriendshipRecord {
+  pairId: string;
+  userIds: [string, string];
+  userA: string;
+  userB: string;
+  userAName: string;
+  userAAvatarId: string;
+  userBName: string;
+  userBAvatarId: string;
+  addedBy: string;
   createdAt: number;
+  updatedAt: number;
+}
+
+export interface FriendListItem {
+  pairId: string;
+  uid: string;
+  username: string;
+  avatarId: string;
+  rating: number;
+  wins: number;
+  level: number;
+  isOnline: boolean;
+  lastSeenMs: number | null;
+  addedAt: number;
 }
 
 export interface TournamentRecord {

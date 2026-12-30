@@ -20,7 +20,40 @@ service cloud.firestore {
     }
 
     function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128;
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidFriendshipId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 260 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidFriendship(data) {
+      return data.keys().hasAll([
+          'pairId', 'userIds', 'userA', 'userB',
+          'userAName', 'userAAvatarId', 'userBName', 'userBAvatarId',
+          'addedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'pairId', 'userIds', 'userA', 'userB',
+          'userAName', 'userAAvatarId', 'userBName', 'userBAvatarId',
+          'addedBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidFriendshipId(data.pairId)
+        && data.userA is string && isValidId(data.userA)
+        && data.userB is string && isValidId(data.userB)
+        && data.userA < data.userB
+        && data.pairId == data.userA + '__' + data.userB
+        && data.userIds is list
+        && data.userIds.size() == 2
+        && data.userIds[0] == data.userA
+        && data.userIds[1] == data.userB
+        && data.userAName is string && data.userAName.size() >= 1 && data.userAName.size() <= 24
+        && data.userAAvatarId is string && data.userAAvatarId.size() >= 1 && data.userAAvatarId.size() <= 40
+        && data.userBName is string && data.userBName.size() >= 1 && data.userBName.size() <= 24
+        && data.userBAvatarId is string && data.userBAvatarId.size() >= 1 && data.userBAvatarId.size() <= 40
+        && data.addedBy is string && data.addedBy == request.auth.uid
+        && data.createdAt is timestamp && data.createdAt == request.time
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
     }
 
     function isValidLang(lang) {
@@ -100,6 +133,7 @@ service cloud.firestore {
         && request.resource.data.losses <= resource.data.losses + 5
         && request.resource.data.draws >= resource.data.draws
         && request.resource.data.draws <= resource.data.draws + 5
+        && (!('isOnline' in request.resource.data) || request.resource.data.isOnline is bool)
       );
       allow delete: if isOwner(userId) || isAdmin();
     }
@@ -120,21 +154,28 @@ service cloud.firestore {
       allow delete: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
     }
 
+    // Legacy friend requests permanently disabled in favor of instant mutual /friendships
     match /friendRequests/{requestId} {
-      allow get, list: if isSignedIn()
-        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid || isAdmin());
+      allow read, write: if false;
+    }
+
+    match /friendships/{pairId} {
+      allow get: if isSignedIn()
+        && isValidFriendshipId(pairId)
+        && (resource == null || request.auth.uid in resource.data.userIds || isAdmin());
+      allow list: if isSignedIn()
+        && (request.auth.uid in resource.data.userIds || isAdmin());
       allow create: if isSignedIn()
-        && request.resource.data.fromUid == request.auth.uid
-        && request.resource.data.toUid != request.auth.uid
-        && request.resource.data.status == 'pending';
-      allow update: if isAdmin() || (
-        isSignedIn()
-        && resource.data.toUid == request.auth.uid
-        && resource.data.status == 'pending'
-        && request.resource.data.status in ['accepted', 'rejected']
-      );
+        && isValidFriendshipId(pairId)
+        && isValidFriendship(request.resource.data)
+        && request.resource.data.pairId == pairId
+        && request.auth.uid in request.resource.data.userIds
+        && exists(/databases/$(database)/documents/publicProfiles/$(request.resource.data.userA))
+        && exists(/databases/$(database)/documents/publicProfiles/$(request.resource.data.userB));
+      allow update: if false;
       allow delete: if isSignedIn()
-        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid || isAdmin());
+        && isValidFriendshipId(pairId)
+        && (request.auth.uid in resource.data.userIds || isAdmin());
     }
 
     match /tournaments/{tournamentId} {

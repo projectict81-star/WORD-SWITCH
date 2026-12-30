@@ -27,7 +27,8 @@ import type {
   ActiveGameSession,
   BotDifficulty,
   DailyEntry,
-  FriendRequestRecord,
+  FriendListItem,
+  FriendshipRecord,
   LanguageCode,
   MatchSummary,
   NotificationRecord,
@@ -74,29 +75,33 @@ import {
   type FirestoreRoomDoc,
 } from './lib/onlineRooms.ts';
 import {
+  addFriendInstantRemote,
   ADMIN_EMAIL,
   auth,
   createTournamentRemote,
   deleteAccountRemote,
+  deleteAllUserFriendshipsRemote,
   deleteVocabWordRemote,
   ensureUserDocuments,
   formatAuthError,
   joinTournamentRemote,
   loadDailyLeaderboardRemote,
-  loadFriendRequestsRemote,
+  loadFriendProfilesRemote,
   loadLeaderboardRemote,
   loadMatchesRemote,
   loadTournamentsRemote,
-  respondFriendRequestRemote,
+  removeFriendRemote,
   saveDailyEntryRemote,
   saveMatchRemote,
   saveVocabWordRemote,
-  sendFriendRequestRemote,
+  setPresenceRemote,
   signInWithGooglePopup,
   signOutAccount,
   submitReportRemote,
   submitSupportMessageRemote,
+  subscribeFriendshipsRemote,
   testConnection,
+  timestampToMs,
   updatePublicProfileRemote,
   updateUserPrefsRemote,
 } from './lib/firebase.ts';
@@ -324,7 +329,8 @@ function AppContent() {
   const [leaderboard, setLeaderboard] = useState<PublicProfile[]>([]);
   const [dailyLeaderboard, setDailyLeaderboard] = useState<DailyEntry[]>([]);
   const [tournaments, setTournaments] = useState<TournamentRecord[]>([]);
-  const [friendRequests, setFriendRequests] = useState<FriendRequestRecord[]>([]);
+  const [friendships, setFriendships] = useState<FriendshipRecord[]>([]);
+  const [friendProfilesMap, setFriendProfilesMap] = useState<Record<string, PublicProfile>>({});
   const [customDefs, setCustomDefs] = useState<Record<string, Partial<WordEntry>>>({});
 
   const [session, setSession] = useState<ActiveGameSession | null>(null);
@@ -459,20 +465,124 @@ function AppContent() {
           const synced = await ensureUserDocuments(user, { profile, prefs });
           setProfile(synced.profile);
           setPrefs(synced.prefs);
-          const [remoteMatches, remoteReqs] = await Promise.all([
-            loadMatchesRemote(user.uid).catch(() => []),
-            loadFriendRequestsRemote(user.uid).catch(() => []),
-          ]);
+          const remoteMatches = await loadMatchesRemote(user.uid).catch(() => []);
           if (remoteMatches.length > 0) setMatches(remoteMatches);
-          setFriendRequests(remoteReqs);
+          setPresenceRemote(user.uid, true).catch(() => {});
         } catch (err) {
           console.error('Failed to sync profile:', err);
         }
+      } else {
+        setFriendships([]);
+        setFriendProfilesMap({});
       }
     });
     return unsub;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Real-time mutual friendships listener (instant add/remove sync across both users & devices)
+  useEffect(() => {
+    const uid = fbUser?.uid;
+    if (!authReady || !uid) {
+      setFriendships([]);
+      return;
+    }
+    const unsub = subscribeFriendshipsRemote(uid, (items) => {
+      setFriendships(items);
+    });
+    return unsub;
+  }, [authReady, fbUser?.uid]);
+
+  // Fetch live public profiles for friends (avatar, rating, online status, last seen)
+  const friendUidsKey = useMemo(() => {
+    const myUid = fbUser?.uid;
+    if (!myUid) return '';
+    return friendships
+      .map((f) => (f.userA === myUid ? f.userB : f.userA))
+      .sort()
+      .join(',');
+  }, [friendships, fbUser?.uid]);
+
+  useEffect(() => {
+    if (!authReady || !fbUser?.uid || !friendUidsKey) {
+      setFriendProfilesMap({});
+      return;
+    }
+    const uids = friendUidsKey.split(',').filter(Boolean);
+    let cancelled = false;
+    loadFriendProfilesRemote(uids)
+      .then((profiles) => {
+        if (cancelled) return;
+        const map: Record<string, PublicProfile> = {};
+        for (const p of profiles) {
+          map[p.uid] = p;
+        }
+        setFriendProfilesMap(map);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, fbUser?.uid, friendUidsKey]);
+
+  // Quota-safe online/offline presence sync for signed-in user
+  useEffect(() => {
+    const uid = fbUser?.uid;
+    if (!authReady || !uid) return;
+    const markOnline = () => {
+      setPresenceRemote(uid, true).catch(() => {});
+    };
+    const markOffline = () => {
+      setPresenceRemote(uid, false).catch(() => {});
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        markOnline();
+      } else {
+        markOffline();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', markOffline);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', markOffline);
+    };
+  }, [authReady, fbUser?.uid]);
+
+  const liveFriendIds = useMemo(() => {
+    if (fbUser?.uid) {
+      return friendships.map((f) => (f.userA === fbUser.uid ? f.userB : f.userA));
+    }
+    return [];
+  }, [fbUser?.uid, friendships]);
+
+  const friendListItems = useMemo<FriendListItem[]>(() => {
+    const myUid = fbUser?.uid;
+    if (!myUid) return [];
+    const ONLINE_STALE_MS = 15 * 60_000;
+    return friendships.map((f) => {
+      const isUserA = f.userA === myUid;
+      const fUid = isUserA ? f.userB : f.userA;
+      const fallbackName = isUserA ? f.userBName : f.userAName;
+      const fallbackAvatar = isUserA ? f.userBAvatarId : f.userAAvatarId;
+      const liveProfile = friendProfilesMap[fUid] || leaderboard.find((p) => p.uid === fUid);
+      const lastSeenMs = timestampToMs(liveProfile?.lastSeen);
+      const online = Boolean(liveProfile?.isOnline) && (!lastSeenMs || Date.now() - lastSeenMs < ONLINE_STALE_MS);
+      return {
+        pairId: f.pairId,
+        uid: fUid,
+        username: liveProfile?.username || fallbackName || 'Player',
+        avatarId: liveProfile?.avatarId || fallbackAvatar || 'emerald-fox',
+        rating: liveProfile?.rating ?? 1200,
+        wins: liveProfile?.wins ?? 0,
+        level: liveProfile?.level ?? 1,
+        isOnline: online,
+        lastSeenMs,
+        addedAt: f.createdAt,
+      };
+    });
+  }, [fbUser?.uid, friendships, friendProfilesMap, leaderboard]);
 
   // Load public collections & custom words
   useEffect(() => {
@@ -1629,7 +1739,110 @@ function AppContent() {
     }
   };
 
+  const handleAddFriendInstant = async (target: PublicProfile) => {
+    if (!fbUser) {
+      notify('Sign in with Google to add friends.', 'info');
+      return;
+    }
+    if (target.uid === fbUser.uid) return;
+    if (liveFriendIds.includes(target.uid)) {
+      notify(`You are already friends with ${target.username}.`, 'info');
+      return;
+    }
+    try {
+      const res = await addFriendInstantRemote(
+        { ...profile, uid: fbUser.uid },
+        target
+      );
+      if (res.status === 'already_friends') {
+        notify(`You are already friends with ${target.username}.`, 'info');
+      } else {
+        notify(`${target.username} added to your friends list!`, 'success');
+      }
+    } catch (err) {
+      console.error('Failed to add friend:', err);
+      notify('Could not add friend right now. Please try again.', 'error');
+    }
+  };
+
+  const handleRemoveFriendInstant = async (friendUid: string, friendName: string) => {
+    if (!fbUser) return;
+    try {
+      await removeFriendRemote(fbUser.uid, friendUid);
+      notify(`${friendName} removed from friends.`, 'info');
+    } catch (err) {
+      console.error('Failed to remove friend:', err);
+      notify('Could not remove friend right now. Please try again.', 'error');
+    }
+  };
+
+  const handleInviteFriend = async (friend: FriendListItem) => {
+    if (!fbUser) {
+      notify('Sign in with Google to invite friends.', 'info');
+      return;
+    }
+    try {
+      const room = await createFirestoreRoom({
+        language: profile.preferredLanguage || 'en',
+        wordLength: 4,
+        timerSeconds: 60,
+        isPrivate: true,
+        host: {
+          id: fbUser.uid,
+          name: profile.username,
+          avatarId: profile.avatarId,
+          rating: profile.rating,
+        },
+      });
+      setActiveRoom(room);
+      attachFirestoreRoom(room.code);
+      setScreen('online-lobby');
+      const url = `${window.location.origin}${window.location.pathname}?room=${room.code}`;
+      let shared = false;
+      if (typeof navigator !== 'undefined' && navigator.share) {
+        try {
+          await navigator.share({
+            title: 'WORD SWITCH Match Invite',
+            text: `Join my Word Switch room ${room.code}!`,
+            url,
+          });
+          shared = true;
+        } catch {
+          // User dismissed share sheet; fall back to clipboard copy
+        }
+      }
+      if (!shared) {
+        try {
+          await navigator.clipboard.writeText(url);
+          notify(`Room ${room.code} ready! Invite link copied for ${friend.username}.`, 'success');
+        } catch {
+          notify(`Room ${room.code} ready! Share code ${room.code} with ${friend.username}.`, 'success');
+        }
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not create invite room.', 'error');
+    }
+  };
+
+  const handleRefreshPlayers = async () => {
+    const freshBoard = await loadLeaderboardRemote().catch(() => []);
+    if (freshBoard.length > 0) setLeaderboard(freshBoard);
+    if (fbUser?.uid && friendUidsKey) {
+      const uids = friendUidsKey.split(',').filter(Boolean);
+      const profiles = await loadFriendProfilesRemote(uids).catch(() => []);
+      if (profiles.length > 0) {
+        const map: Record<string, PublicProfile> = {};
+        for (const p of profiles) map[p.uid] = p;
+        setFriendProfilesMap(map);
+      }
+    }
+  };
+
   const handleSignOut = async () => {
+    const currentUid = fbUser?.uid;
+    if (currentUid) {
+      await setPresenceRemote(currentUid, false).catch(() => {});
+    }
     detachFirestoreRoom();
     if (matchmakingUnsubRef.current) {
       matchmakingUnsubRef.current();
@@ -1637,6 +1850,8 @@ function AppContent() {
     }
     setSearchingMatch(false);
     setActiveRoom(null);
+    setFriendships([]);
+    setFriendProfilesMap({});
     await signOutAccount();
     setFbUser(null);
     notify('Signed out. Offline and guest play remain available.', 'info');
@@ -1644,12 +1859,15 @@ function AppContent() {
 
   const handleDeleteAccount = async () => {
     if (fbUser) {
+      await deleteAllUserFriendshipsRemote(fbUser.uid).catch(() => {});
       await deleteAccountRemote(fbUser.uid).catch(() => {});
       await signOutAccount().catch(() => {});
     }
     localStorage.removeItem(STORAGE_KEY);
     setProfile(makeDefaultProfile(guestId));
     setPrefs(DEFAULT_PREFS);
+    setFriendships([]);
+    setFriendProfilesMap({});
     setSavedWords([]);
     setMatches([]);
     setAchievementStates([]);
@@ -2290,17 +2508,10 @@ function AppContent() {
           <LeaderboardsView
             profiles={leaderboard}
             currentProfile={profile}
-            friendIds={prefs.friendIds}
+            friendIds={liveFriendIds}
             dailyEntries={dailyLeaderboard}
             tournaments={tournaments}
-            onSendFriendRequest={async (target) => {
-              if (!fbUser) {
-                notify('Sign in with Google to send friend requests.', 'info');
-                return;
-              }
-              await sendFriendRequestRemote(profile, target);
-              notify(`Friend request sent to ${target.username}.`, 'success');
-            }}
+            onAddFriend={handleAddFriendInstant}
             onOpenReport={(name) => setReportTarget(name)}
           />
         )}
@@ -2309,26 +2520,15 @@ function AppContent() {
           <FriendsView
             currentProfile={profile}
             allProfiles={leaderboard}
-            friendIds={prefs.friendIds}
+            friends={friendListItems}
+            friendIds={liveFriendIds}
             blockedIds={prefs.blockedIds}
-            requests={friendRequests}
             isSignedIn={Boolean(fbUser)}
             onSignInPrompt={handleSignInGoogle}
-            onSendRequest={async (target) => {
-              if (!fbUser) return;
-              await sendFriendRequestRemote(profile, target);
-              notify(`Request sent to ${target.username}.`, 'success');
-            }}
-            onRespondRequest={async (id, status) => {
-              await respondFriendRequestRemote(id, status);
-              const req = friendRequests.find((r) => r.id === id);
-              setFriendRequests((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)));
-              if (status === 'accepted' && req) {
-                handleUpdatePrefs({ friendIds: Array.from(new Set([...prefs.friendIds, req.fromUid])) });
-              }
-              notify(status === 'accepted' ? 'Friend added!' : 'Request declined.', 'info');
-            }}
-            onRemoveFriend={(uid) => handleUpdatePrefs({ friendIds: prefs.friendIds.filter((id) => id !== uid) })}
+            onAddFriend={handleAddFriendInstant}
+            onRemoveFriend={handleRemoveFriendInstant}
+            onInviteFriend={handleInviteFriend}
+            onRefreshPlayers={handleRefreshPlayers}
             onToggleBlock={(uid) => {
               const exists = prefs.blockedIds.includes(uid);
               handleUpdatePrefs({

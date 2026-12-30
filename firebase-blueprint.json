@@ -46,6 +46,8 @@
         "level": { "type": "number" },
         "showCountry": { "type": "boolean" },
         "showStats": { "type": "boolean" },
+        "isOnline": { "type": "boolean" },
+        "lastSeen": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "username", "avatarId", "preferredLanguage", "themeId", "rating", "wins", "losses", "draws", "totalWords", "currentStreak", "highestStreak", "xp", "level", "showCountry", "showStats", "updatedAt"]
@@ -129,20 +131,24 @@
       },
       "required": ["uid", "type", "title", "body", "read", "createdAt"]
     },
-    "FriendRequest": {
-      "title": "Friend Request",
-      "description": "Directed social connection request between players.",
+    "Friendship": {
+      "title": "Mutual Instant Friendship",
+      "description": "Canonical unordered pair friendship document ensuring instant mutual sync and zero duplicates.",
       "type": "object",
       "properties": {
-        "fromUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "toUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "fromUsername": { "type": "string", "minLength": 2, "maxLength": 24 },
-        "toUsername": { "type": "string", "minLength": 2, "maxLength": 24 },
-        "status": { "type": "string", "enum": ["pending", "accepted", "rejected"] },
+        "pairId": { "type": "string", "minLength": 3, "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userIds": { "type": "array" },
+        "userA": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userB": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userAName": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "userAAvatarId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "userBName": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "userBAvatarId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "addedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["fromUid", "toUid", "fromUsername", "toUsername", "status", "createdAt", "updatedAt"]
+      "required": ["pairId", "userIds", "userA", "userB", "userAName", "userAAvatarId", "userBName", "userBAvatarId", "addedBy", "createdAt", "updatedAt"]
     },
     "Tournament": {
       "title": "Tournament",
@@ -243,9 +249,9 @@
       "schema": { "$ref": "#/entities/DailyEntry" },
       "description": "Public daily challenge leaderboard entries (no PII)."
     },
-    "/friendRequests/{requestId}": {
-      "schema": { "$ref": "#/entities/FriendRequest" },
-      "description": "Friend requests scoped to sender and recipient."
+    "/friendships/{pairId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "Canonical mutual instant friendships scoped strictly to the two participating users."
     },
     "/tournaments/{tournamentId}": {
       "schema": { "$ref": "#/entities/Tournament" },
